@@ -48,7 +48,13 @@ describe('Mission', () => {
       if (steps[steps.length - 1] !== sim.mission.step) steps.push(sim.mission.step);
     }
     expect(steps).toEqual(['landing', 'containers', 'door', 'warehouse', 'done']);
-    expect(events.some((e) => e.t === 'missionDone')).toBe(true);
+    const done = events.find((e) => e.t === 'missionDone');
+    expect(done).toBeTruthy();
+    // sonuç ekranı için istatistikler olayla gelir (katılan da görsün)
+    if (done?.t === 'missionDone') {
+      expect(done.stats?.timeS).toBeGreaterThan(10);
+      expect(done.stats?.destroyed).toBeGreaterThanOrEqual(0);
+    }
     expect(events.some((e) => e.t === 'door' && e.open)).toBe(true);
     expect(events.some((e) => e.t === 'dialogue' && e.line.includes('fener'))).toBe(true);
   });

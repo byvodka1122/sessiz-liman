@@ -15,6 +15,10 @@ export class Controls {
   private cx = 0;
   private cy = 0;
   sensitivity = 1;
+  /** Komut dosyası / test girdisi: her kareye eklenen düğmeler. */
+  extraButtons = 0;
+  /** false iken (menü, ekranlar) girdi boş gönderilir. */
+  enabled = true;
   /** İmleç → dünya noktası (kamera her kare hareket ettiği için her karede yeniden çözülür). */
   aimResolver: ((clientX: number, clientY: number) => Vec3 | null) | null = null;
   /** Nişan alınan dünya noktası (son çözüm). */
@@ -41,6 +45,7 @@ export class Controls {
   private onKey = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return;
     const k = e.code;
+    if (k === 'Tab') e.preventDefault(); // odak değişmesin: Tab harita
     if (e.type === 'keydown') {
       if (k.startsWith('Shift') && !e.repeat) {
         const now = performance.now();
@@ -68,13 +73,16 @@ export class Controls {
   }
 
   get aiming(): boolean { return (this.mouse & 4) !== 0; }
+  /** Tab basılı mı (harita). */
+  get mapHeld(): boolean { return this.keys.has('Tab'); }
 
   frame(): InputFrame {
     let mx = (this.down('KeyD', 'ArrowRight') ? 1 : 0) - (this.down('KeyA', 'ArrowLeft') ? 1 : 0);
     let mz = (this.down('KeyS', 'ArrowDown') ? 1 : 0) - (this.down('KeyW', 'ArrowUp') ? 1 : 0);
     const l = Math.hypot(mx, mz);
     if (l > 1) { mx /= l; mz /= l; }
-    let b = 0;
+    let b = this.extraButtons;
+    if (!this.enabled) return { seq: ++this.seq, moveX: 0, moveZ: 0, aimX: this.aim.x, aimZ: this.aim.z, aimY: MUZZLE_STAND, buttons: b, tacticalSprint: false };
     if (this.mouse & 1) b |= Btn.Fire;
     if (this.mouse & 4) b |= Btn.Aim;
     if (this.down('ShiftLeft', 'ShiftRight')) b |= Btn.Run;
@@ -85,6 +93,7 @@ export class Controls {
     if (this.down('KeyE')) b |= Btn.Interact;
     if (this.down('Digit1')) b |= Btn.Weapon1;
     if (this.down('Digit2')) b |= Btn.Weapon2;
+    void this.down('Tab'); // Tab: harita (arayüz okur)
     return { seq: ++this.seq, moveX: mx, moveZ: mz, aimX: this.aim.x, aimZ: this.aim.z, aimY: MUZZLE_STAND, buttons: b, tacticalSprint: this.tactical && (b & Btn.Run) !== 0 };
   }
 }

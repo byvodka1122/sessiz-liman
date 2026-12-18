@@ -344,6 +344,7 @@ export class GameSim implements MissionHost {
 
   // ── olaylar ────────────────────────────────────────────────────────────
   private emit(e: GameEvent) {
+    if (e.t === 'missionDone' && !e.stats) e = { ...e, stats: this.stats() };
     this.events.push(e);
     if (e.t === 'shot' || e.t === 'explode' || e.t === 'break') this.noises.push(e);
     if (e.t === 'break') this.removedPending.push(e.id);

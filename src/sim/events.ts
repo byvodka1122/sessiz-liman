@@ -35,4 +35,7 @@ export type GameEvent =
   | { t: 'dialogue'; line: string; who: string }
   | { t: 'objective'; text: string }
   | { t: 'checkpoint'; step: string }
-  | { t: 'missionDone' };
+  | { t: 'missionDone'; stats?: MissionStats };
+
+/** Sonuç ekranı: süre (s), isabet oranı (0..1), yıkılan nesne sayısı. */
+export interface MissionStats { timeS: number; accuracy: number; destroyed: number }

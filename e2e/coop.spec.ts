@@ -27,6 +27,11 @@ async function join(guest: Page, code: string) {
   await guest.locator('#join-go').click();
 }
 
+/** Brifing ekranında "Başla" (host lobide arkadaşını bekliyorsa ya da katılan bağlandıysa). */
+async function start(p: Page) {
+  await p.locator('#briefing').getByRole('button', { name: 'Başla' }).click({ timeout: 20_000 });
+}
+
 const playerCount = (p: Page) => p.evaluate(() => (window as unknown as { __sl?: SlState }).__sl?.players.length ?? 0);
 const slot1 = (p: Page) => p.evaluate(() => (window as unknown as { __sl: SlState }).__sl.players.find((q) => q.slot === 1)!.p);
 
@@ -35,6 +40,8 @@ test('host creates room and guest joins', async ({ browser }) => {
   const code = await createRoom(host);
   const guest = await page(browser);
   await join(guest, code);
+  await start(host); // host lobide: arkadaş katılınca brifing, "Başla" ile operasyon
+  await start(guest);
   await expect.poll(() => playerCount(guest), { timeout: 20_000 }).toBe(2);
   await expect.poll(() => playerCount(host), { timeout: 5_000 }).toBe(2);
 
@@ -63,6 +70,7 @@ test('guest reconnects with same code', async ({ browser }) => {
   const code = await createRoom(host);
   const g1 = await page(browser);
   await join(g1, code);
+  await start(host);
   await expect.poll(() => playerCount(host), { timeout: 20_000 }).toBe(2);
   await g1.context().close();
   await expect.poll(() => playerCount(host), { timeout: 20_000 }).toBe(1);
@@ -79,6 +87,7 @@ test("host leaves → guest sees 'Oda kapandı.'", async ({ browser }) => {
   const code = await createRoom(host);
   const guest = await page(browser);
   await join(guest, code);
+  await start(host);
   await expect.poll(() => playerCount(guest), { timeout: 20_000 }).toBe(2);
   await host.close({ runBeforeUnload: true });
   await expect(guest.locator('#msg')).toHaveText('Oda kapandı.', { timeout: 15_000 });

@@ -205,7 +205,7 @@ export class Renderer {
       this.world.add(m);
     }
     // deniz: koyu, hafif parlak
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(400, 160), new THREE.MeshStandardMaterial({ color: 0x06141c, roughness: 0.25, metalness: 0.6 }));
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(400, 160), new THREE.MeshStandardMaterial({ color: 0x06141c, roughness: 0.55, metalness: 0.4 }));
     sea.rotation.x = -Math.PI / 2;
     sea.position.set(0, SEA_Y, -110.5);
     this.world.add(sea);
@@ -321,7 +321,7 @@ export class Renderer {
     this.lasers = [];
     for (const e of view.enemies) if (e.laser) {
       const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(e.laser.from.x, e.laser.from.y, e.laser.from.z), new THREE.Vector3(e.laser.to.x, e.laser.to.y, e.laser.to.z)]);
-      const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.85 }));
+      const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.9, toneMapped: false, fog: false }));
       this.lasers.push(line);
       this.world.add(line);
     }

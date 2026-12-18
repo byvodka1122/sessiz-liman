@@ -28,11 +28,15 @@ class PeerTransport implements Transport {
   private msg: ((ch: Channel, d: ArrayBuffer) => void)[] = [];
   private closeCbs: (() => void)[] = [];
   private closed = false;
+  /** Dinleyici bağlanana kadar gelen mesajlar (host brifingdeyken katılanın Hello'su kaybolmasın). */
+  private early: [Channel, ArrayBuffer][] = [];
 
   constructor(private r: DataConnection, private u: DataConnection) {
     const recv = (ch: Channel) => (d: unknown) => {
       const buf = toArrayBuffer(d);
-      if (buf) for (const cb of this.msg) cb(ch, buf);
+      if (!buf) return;
+      if (!this.msg.length) { if (ch === 'reliable' || this.early.length < 64) this.early.push([ch, buf]); return; }
+      for (const cb of this.msg) cb(ch, buf);
     };
     r.on('data', recv('reliable'));
     u.on('data', recv('unreliable'));
@@ -53,8 +57,16 @@ class PeerTransport implements Transport {
     if (!c.open) return;
     try { c.send(data); } catch { /* kanal kapanıyor */ }
   }
-  onMessage(cb: (ch: Channel, d: ArrayBuffer) => void): void { this.msg.push(cb); }
-  onClose(cb: () => void): void { this.closeCbs.push(cb); }
+  onMessage(cb: (ch: Channel, d: ArrayBuffer) => void): void {
+    this.msg.push(cb);
+    const early = this.early;
+    this.early = [];
+    for (const [ch, d] of early) cb(ch, d);
+  }
+  onClose(cb: () => void): void {
+    if (this.closed) { queueMicrotask(cb); return; }
+    this.closeCbs.push(cb);
+  }
   close(): void {
     if (this.closed) return;
     // son mesajlar (Bye) gidebilsin diye kanallar biraz sonra kapatılır

@@ -44,7 +44,13 @@ export function debugState(): SlDebug {
 /** Bir oyun oturumu (host ya da katılan). */
 export interface Game { stop(): void; readonly role: Role; readonly renderer: Renderer }
 
-export interface StartOptions { canvas: HTMLCanvasElement; controls: Controls; quality: Quality }
+export interface StartOptions {
+  canvas: HTMLCanvasElement;
+  controls: Controls;
+  quality: Quality;
+  /** her çizim karesinde: arayüz, ses, telsiz için görünüm ve bu karenin olayları */
+  onFrame?: (s: Snapshot, events: GameEvent[], slot: 0 | 1) => void;
+}
 
 /** Görüntü ile kontrol arasındaki ortak kare işi. */
 class View {
@@ -70,6 +76,7 @@ class View {
     this.renderer.apply(s, this.slot, this.o.controls.aimPoint ?? this.me ?? { x: 0, y: 0, z: 0 }, this.o.controls.aiming);
     const t1 = performance.now();
     if (!this.dbg.skipRender) this.renderer.render();
+    this.o.onFrame?.(s, events, this.slot);
     const t2 = performance.now();
     this.dbg.applyMs = avg(this.dbg.applyMs, t1 - t0);
     this.dbg.renderMs = avg(this.dbg.renderMs, t2 - t1);
