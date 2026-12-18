@@ -9,6 +9,8 @@ export interface Quat { x: number; y: number; z: number; w: number }
 export type ShapeDef =
   | { kind: 'box'; half: Vec3 }
   | { kind: 'cylinder'; radius: number; halfHeight: number }
+  | { kind: 'capsule'; radius: number; halfHeight: number }
+  | { kind: 'ball'; radius: number }
   | { kind: 'convex'; points: Float32Array };
 
 export interface BodyDef {
@@ -87,6 +89,8 @@ export class PhysicsWorld {
   static colliderDesc(s: ShapeDef): RAPIER.ColliderDesc {
     if (s.kind === 'box') return RAPIER.ColliderDesc.cuboid(s.half.x, s.half.y, s.half.z);
     if (s.kind === 'cylinder') return RAPIER.ColliderDesc.cylinder(s.halfHeight, s.radius);
+    if (s.kind === 'capsule') return RAPIER.ColliderDesc.capsule(s.halfHeight, s.radius);
+    if (s.kind === 'ball') return RAPIER.ColliderDesc.ball(s.radius);
     const d = RAPIER.ColliderDesc.convexHull(s.points);
     if (!d) throw new Error('convex hull failed');
     return d;
