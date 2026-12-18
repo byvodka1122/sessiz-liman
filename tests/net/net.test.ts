@@ -231,3 +231,63 @@ describe('sessions over a fake link', () => {
     expect(hv.bodies.filter((b) => !gIds.has(b.id))).toEqual([]);
   }, 60_000);
 });
+
+describe('host keeps the room when the guest drops', () => {
+  it('guest drops, host continues, a new guest can attach', async () => {
+    const clock = new ManualClock();
+    const sim = await GameSim.create(QUIET, 5);
+    sim.addPlayer(0);
+    const host = new HostSession(sim, null, { now: () => clock.now() });
+    const joins: boolean[] = [];
+    host.onGuest = (j) => joins.push(j);
+    runPair(clock, host, null, 0.5); // kimse yokken de oynanır
+
+    const [h1, g1] = fakeLink({ latencyMs: 50, lossPct: 0, jitterMs: 0, clock });
+    host.attach(h1);
+    const a = await guestWorld(QUIET, QUIET.checkpoints.landing[1]);
+    const guest1 = new GuestSession(g1, a.ctrl, { world: a.world, now: () => clock.now() });
+    runPair(clock, host, guest1, 1, (i) => emptyInput(i + 1));
+    expect(host.guestConnected).toBe(true);
+    expect(sim.player(1)).toBeTruthy();
+
+    // bağlantı kopar (sekme kapandı)
+    g1.close();
+    runPair(clock, host, null, 0.5);
+    expect(host.guestConnected).toBe(false);
+    expect(sim.player(1)).toBeFalsy();
+
+    // aynı odaya yeniden katıl
+    const [h2, g2] = fakeLink({ latencyMs: 50, lossPct: 0, jitterMs: 0, clock });
+    host.attach(h2);
+    const b = await guestWorld(QUIET, QUIET.checkpoints.landing[1]);
+    const guest2 = new GuestSession(g2, b.ctrl, { world: b.world, now: () => clock.now() });
+    let seq = 0;
+    runPair(clock, host, guest2, 1.5, () => ({ ...emptyInput(++seq), moveZ: -1 }));
+    expect(guest2.connected).toBe(true);
+    expect(joins).toEqual([true, false, true]);
+    expect(sim.player(1)).toBeTruthy();
+  }, 60_000);
+
+  it('a third party is refused while a guest is connected', async () => {
+    const clock = new ManualClock();
+    const sim = await GameSim.create(QUIET, 5);
+    sim.addPlayer(0);
+    const host = new HostSession(sim, null, { now: () => clock.now() });
+    const [h1, g1] = fakeLink({ latencyMs: 30, lossPct: 0, jitterMs: 0, clock });
+    host.attach(h1);
+    const a = await guestWorld(QUIET, QUIET.checkpoints.landing[1]);
+    const guest1 = new GuestSession(g1, a.ctrl, { world: a.world, now: () => clock.now() });
+    runPair(clock, host, guest1, 0.5, (i) => emptyInput(i + 1));
+
+    const [h2, g2] = fakeLink({ latencyMs: 30, lossPct: 0, jitterMs: 0, clock });
+    host.attach(h2);
+    const b = await guestWorld(QUIET, QUIET.checkpoints.landing[1]);
+    const intruder = new GuestSession(g2, b.ctrl, { world: b.world, now: () => clock.now() });
+    let reason = '';
+    intruder.onClosed = (r) => { reason = r; };
+    runPair(clock, host, guest1, 0.5, (i) => emptyInput(i + 100));
+    expect(reason).toBe('Oda dolu.');
+    expect(guest1.connected).toBe(true);
+    expect(host.guestConnected).toBe(true);
+  }, 60_000);
+});

@@ -4,7 +4,7 @@ import type { PhysicsWorld, EntityId } from '../sim/physics';
 import type { PlayerController } from '../sim/player';
 import type { InputFrame } from '../sim/input';
 import type { GameEvent } from '../sim/events';
-import { Msg, PROTOCOL_VERSION, Reader, Writer, decodeEvents, decodeInputs, decodeJson, encodeEvents, encodeInputs, encodeJson, type NetInput } from './protocol';
+import { Msg, PROTOCOL_VERSION, Reader, decodeEvents, decodeInputs, decodeJson, encodeEvents, encodeInputs, encodeJson, type NetInput } from './protocol';
 import { encodeSnapshot, decodeSnapshot } from './snapshot';
 import { InterpBuffer } from './interp';
 import { Predictor } from './predict';
@@ -49,16 +49,35 @@ export class HostSession {
   /** katılan bağlandı / ayrıldı */
   onGuest: (joined: boolean) => void = () => {};
 
-  constructor(readonly sim: GameSim, private t: Transport, opts: HostOptions = {}) {
+  private t: Transport | null = null;
+
+  /** `t` null olabilir: oda kurulur, katılan sonra `attach` ile bağlanır. */
+  constructor(readonly sim: GameSim, t: Transport | null, opts: HostOptions = {}) {
     this.now = opts.now ?? (() => performance.now());
     if (opts.lagCompensation !== false) {
       sim.lagHit = (slot, s) => (slot === 1 ? this.lag.rewind(this.viewTick, () => this.lag.raycast(s.origin, s.dir, 300)) : null);
     }
-    t.onMessage((_ch, data) => this.receive(data));
-    t.onClose(() => this.leave());
+    if (t) this.attach(t);
   }
 
   get guestConnected(): boolean { return this.guest; }
+
+  /**
+   * Yeni bir bağlantı. Oda boşsa katılan olur (eski bağlantı kapatılır);
+   * biri zaten bağlıysa yeni gelen 'Oda dolu.' ile reddedilir.
+   */
+  attach(t: Transport): void {
+    if (this.guest && this.t) {
+      t.send('reliable', encodeJson(Msg.Bye, { reason: 'full' }));
+      t.close();
+      return;
+    }
+    const old = this.t;
+    this.t = t;
+    if (old) old.close();
+    t.onMessage((_ch, data) => { if (this.t === t) this.receive(data); });
+    t.onClose(() => { if (this.t === t) { this.leave(); this.t = null; } });
+  }
 
   onLocalEvents(cb: (e: GameEvent[]) => void): void { this.listeners.push(cb); }
 
@@ -67,7 +86,7 @@ export class HostSession {
     const type = r.u8r();
     if (type === Msg.Hello) {
       const hello = decodeJson<{ version: number }>(r);
-      if (hello.version !== PROTOCOL_VERSION) { this.t.send('reliable', encodeJson(Msg.Bye, { reason: 'version' })); return; }
+      if (hello.version !== PROTOCOL_VERSION) { this.t?.send('reliable', encodeJson(Msg.Bye, { reason: 'version' })); return; }
       this.join();
     } else if (type === Msg.Input && this.guest) {
       for (const ni of decodeInputs(r)) {
@@ -86,7 +105,7 @@ export class HostSession {
     this.guest = true;
     this.queue = []; this.lastSeq = 0; this.waited = 0;
     const w: Welcome = { version: PROTOCOL_VERSION, slot: 1, level: this.sim.level.name };
-    this.t.send('reliable', encodeJson(Msg.Welcome, w));
+    this.t?.send('reliable', encodeJson(Msg.Welcome, w));
     this.sendFull();
     this.onGuest(true);
   }
@@ -124,7 +143,7 @@ export class HostSession {
     this.lag.record(sim.tickNo, sim.enemies.filter((e) => e.alive).map((e) => ({ id: e.id, p: e.controller.position(), low: e.controller.stance === 'crouch' || e.controller.stance === 'slide' })));
     const ev = sim.drainEvents();
     for (const cb of this.listeners) cb(ev);
-    if (this.guest && ev.length) this.t.send('reliable', encodeEvents(++this.evSeq, ev));
+    if (this.guest && ev.length) this.t?.send('reliable', encodeEvents(++this.evSeq, ev));
     if (sim.tickNo % SNAP_EVERY === 0) this.sendSnap();
     if (this.guest && this.now() - this.lastFullMs >= FULL_EVERY_MS) this.sendFull();
     return ev;
@@ -133,23 +152,26 @@ export class HostSession {
   private sendSnap() {
     // katılan yokken de çağrılır: silinen gövde listesi birikmesin
     const s = this.sim.snapshot(false);
-    if (!this.guest) return;
+    const t = this.t;
+    if (!this.guest || !t) return;
     const added = s.bodies.filter((b) => b.shape);
     if (added.length || s.removed.length) {
-      this.t.send('reliable', withType(Msg.Struct, encodeSnapshot({ ...s, bodies: added, players: [], enemies: [] })));
+      t.send('reliable', withType(Msg.Struct, encodeSnapshot({ ...s, bodies: added, players: [], enemies: [] })));
     }
     const poses: SnapshotBody[] = s.bodies.map((b) => ({ id: b.id, p: b.p, q: b.q }));
-    this.t.send('unreliable', withType(Msg.Snap, encodeSnapshot({ ...s, bodies: poses, removed: [] })));
+    t.send('unreliable', withType(Msg.Snap, encodeSnapshot({ ...s, bodies: poses, removed: [] })));
   }
 
   private sendFull() {
     this.lastFullMs = this.now();
-    this.t.send('reliable', withType(Msg.Full, encodeSnapshot(this.sim.snapshot(true))));
+    this.t?.send('reliable', withType(Msg.Full, encodeSnapshot(this.sim.snapshot(true))));
   }
 
   close(): void {
-    this.t.send('reliable', new Writer().u8w(Msg.Bye).done());
-    this.t.close();
+    const t = this.t;
+    if (!t) return;
+    t.send('reliable', encodeJson(Msg.Bye, { reason: 'closed' }));
+    t.close();
   }
 }
 
@@ -189,7 +211,7 @@ export class GuestSession {
     this.world = opts.world;
     this.predictor = new Predictor(ctrl);
     t.onMessage((_ch, data) => this.receive(data));
-    t.onClose(() => { if (!this.closed) { this.closed = true; this.onClosed('Oda kapandı'); } });
+    t.onClose(() => this.end('Oda kapandı.'));
     t.send('reliable', encodeJson(Msg.Hello, { version: PROTOCOL_VERSION }));
   }
 
@@ -237,7 +259,12 @@ export class GuestSession {
         if (this.joined) this.inbox.push(...events);
         break;
       }
-      case Msg.Bye: if (!this.closed) { this.closed = true; this.onClosed('Oda kapandı'); } break;
+      case Msg.Bye: {
+        let reason = '';
+        try { reason = decodeJson<{ reason?: string }>(r).reason ?? ''; } catch { /* boş Bye */ }
+        this.end(BYE_TEXT[reason] ?? 'Oda kapandı.');
+        break;
+      }
     }
   }
 
@@ -298,11 +325,23 @@ export class GuestSession {
     this.mirror.delete(id);
   }
 
+  private end(reason: string) {
+    if (this.closed) return;
+    this.closed = true;
+    this.onClosed(reason);
+  }
+
   close(): void {
     this.closed = true;
-    this.t.send('reliable', new Writer().u8w(Msg.Bye).done());
+    this.t.send('reliable', encodeJson(Msg.Bye, { reason: 'left' }));
     this.t.close();
   }
 }
+
+const BYE_TEXT: Record<string, string> = {
+  full: 'Oda dolu.',
+  version: 'Oyun sürümleri farklı. İkiniz de sayfayı yenileyin.',
+  closed: 'Oda kapandı.',
+};
 
 export { encodeInputs };

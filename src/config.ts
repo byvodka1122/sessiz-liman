@@ -14,3 +14,15 @@ export const REVIVE_SECONDS = 3;
 export const RIFLE_MAG = 20;
 export const ROOM_CODE_LENGTH = 6;
 export const GRAVITY = -9.81;
+
+/**
+ * Oyuncuları birbirine tanıştıran PeerJS bağlantı sunucusu. Varsayılan: PeerJS'in ücretsiz genel servisi.
+ * Geliştirme/test: VITE_PEER_HOST=localhost VITE_PEER_PORT=9000 (scripts/peer-server.mjs).
+ */
+export interface PeerServerConfig { host: string; port: number; path: string; secure: boolean; local: boolean }
+const env = ((import.meta as unknown as { env?: Record<string, string | undefined> }).env) ?? {};
+export const PEER_SERVER: PeerServerConfig | null = env.VITE_PEER_HOST
+  ? { host: env.VITE_PEER_HOST, port: Number(env.VITE_PEER_PORT ?? 9000), path: '/sl', secure: false, local: true }
+  : null;
+export const PEER_ID_PREFIX = 'sessizliman-';
+export const JOIN_TIMEOUT_MS = 10000;
