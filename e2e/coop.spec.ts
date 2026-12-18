@@ -2,13 +2,15 @@ import { test, expect, type Browser, type Page } from '@playwright/test';
 
 // Yerel bağlantı sunucusu (scripts/peer-server.mjs) ve VITE_PEER_HOST=localhost ile kurulmuş önizleme üzerinde çalışır.
 
-interface SlPlayer { slot: number; p: { x: number; y: number; z: number } }
-declare global { interface Window { __sl?: { state: string; role: string; message: string; players: SlPlayer[] } } }
+import type { SlDebug as SlState } from '../src/game';
 
+
+// Bu testler ağı ölçer, çizimi değil: GPU'suz makinede yazılımsal çizim döngüyü yavaşlatmasın diye
+// küçük pencere ve düşük kalite.
 async function page(browser: Browser): Promise<Page> {
-  const ctx = await browser.newContext();
+  const ctx = await browser.newContext({ viewport: { width: 480, height: 320 } });
   const p = await ctx.newPage();
-  await p.goto('/');
+  await p.goto('/?quality=low');
   return p;
 }
 
@@ -25,8 +27,8 @@ async function join(guest: Page, code: string) {
   await guest.locator('#join-go').click();
 }
 
-const playerCount = (p: Page) => p.evaluate(() => window.__sl?.players.length ?? 0);
-const slot1 = (p: Page) => p.evaluate(() => window.__sl!.players.find((q) => q.slot === 1)!.p);
+const playerCount = (p: Page) => p.evaluate(() => (window as unknown as { __sl?: SlState }).__sl?.players.length ?? 0);
+const slot1 = (p: Page) => p.evaluate(() => (window as unknown as { __sl: SlState }).__sl.players.find((q) => q.slot === 1)!.p);
 
 test('host creates room and guest joins', async ({ browser }) => {
   const host = await page(browser);
@@ -37,7 +39,7 @@ test('host creates room and guest joins', async ({ browser }) => {
   await expect.poll(() => playerCount(host), { timeout: 5_000 }).toBe(2);
 
   const before = await slot1(host);
-  await guest.locator('#game').click({ position: { x: 640, y: 200 } });
+  await guest.locator('#game').click({ position: { x: 240, y: 60 } });
   // başlangıç iskelenin ucunda: W (ekranın üstü) korkuluğa çıkar, S karaya doğru açık
   await guest.keyboard.down('s');
   await guest.waitForTimeout(1000);
@@ -53,7 +55,7 @@ test('join timeout message', async ({ browser }) => {
   await join(guest, 'ZZZZZZ');
   await expect(guest.locator('#msg')).toHaveText('Oda bulunamadı. Kodu kontrol et.', { timeout: 10_000 });
   expect(Date.now() - t0).toBeLessThan(10_000);
-  expect(await guest.evaluate(() => window.__sl?.state)).toBe('menu');
+  expect(await guest.evaluate(() => (window as unknown as { __sl?: SlState }).__sl?.state)).toBe('menu');
 });
 
 test('guest reconnects with same code', async ({ browser }) => {
@@ -64,7 +66,7 @@ test('guest reconnects with same code', async ({ browser }) => {
   await expect.poll(() => playerCount(host), { timeout: 20_000 }).toBe(2);
   await g1.context().close();
   await expect.poll(() => playerCount(host), { timeout: 20_000 }).toBe(1);
-  expect(await host.evaluate(() => window.__sl!.state)).toBe('playing');
+  expect(await host.evaluate(() => (window as unknown as { __sl: SlState }).__sl.state)).toBe('playing');
 
   const g2 = await page(browser);
   await join(g2, code);

@@ -1,4 +1,5 @@
 import { Btn, MUZZLE_STAND, type InputFrame } from '../sim/input';
+import type { Vec3 } from '../sim/physics';
 
 /**
  * Klavye + fare → InputFrame. Ekran yönleri dünya eksenine eşlenir:
@@ -11,7 +12,13 @@ export class Controls {
   private aim = { x: 0, z: -1 };
   private lastShift = 0;
   private tactical = false;
+  private cx = 0;
+  private cy = 0;
   sensitivity = 1;
+  /** İmleç → dünya noktası (kamera her kare hareket ettiği için her karede yeniden çözülür). */
+  aimResolver: ((clientX: number, clientY: number) => Vec3 | null) | null = null;
+  /** Nişan alınan dünya noktası (son çözüm). */
+  aimPoint: Vec3 | null = null;
 
   constructor(private el: HTMLElement) {
     addEventListener('keydown', this.onKey);
@@ -21,6 +28,8 @@ export class Controls {
     addEventListener('mouseup', (e) => { this.mouse &= ~(1 << e.button); });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     el.addEventListener('mousemove', (e) => {
+      this.cx = e.clientX; this.cy = e.clientY;
+      if (this.aimResolver) return;
       const r = el.getBoundingClientRect();
       const dx = e.clientX - (r.left + r.width / 2);
       const dz = e.clientY - (r.top + r.height / 2);
@@ -46,6 +55,19 @@ export class Controls {
   };
 
   private down(...codes: string[]) { return codes.some((c) => this.keys.has(c)); }
+
+  /** Nişan yönünü `from` konumuna göre imleçten günceller. */
+  resolveAim(from: Vec3): void {
+    if (!this.aimResolver) return;
+    const p = this.aimResolver(this.cx, this.cy);
+    if (!p) return;
+    this.aimPoint = p;
+    const dx = p.x - from.x, dz = p.z - from.z;
+    const l = Math.hypot(dx, dz);
+    if (l > 0.2) this.aim = { x: dx / l, z: dz / l };
+  }
+
+  get aiming(): boolean { return (this.mouse & 4) !== 0; }
 
   frame(): InputFrame {
     let mx = (this.down('KeyD', 'ArrowRight') ? 1 : 0) - (this.down('KeyA', 'ArrowLeft') ? 1 : 0);

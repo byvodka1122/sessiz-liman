@@ -4,6 +4,7 @@ import { Controls } from './ui/controls';
 import { hostRoom, joinRoom, NetError, ERR_SERVICE, type Room } from './net/peer';
 import { startHost, startGuest, debugState, type Game } from './game';
 import type { Transport } from './net/transport';
+import type { GameSim } from './sim/gamesim';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 canvas.width = innerWidth;
@@ -38,7 +39,7 @@ const menu: Menu = new Menu(ui, {
       const t = await joinRoom(code);
       if (my !== attempt) { t.close(); return; }
       dbg.role = 'guest';
-      game = await startGuest(canvas, t, controls, (reason) => toMenu(reason));
+      game = await startGuest(opts(), t, (reason) => toMenu(reason));
       play();
     } catch (e) {
       if (my === attempt) toMenu(errorText(e));
@@ -50,13 +51,25 @@ const menu: Menu = new Menu(ui, {
 });
 controls.sensitivity = menu.settings.sensitivity;
 
-async function beginHost(first?: Transport) {
+const qOverride = new URLSearchParams(location.search).get('quality');
+const opts = () => ({ canvas, controls, quality: qOverride === 'low' || qOverride === 'medium' || qOverride === 'high' ? qOverride : menu.settings.quality });
+
+async function beginHost(first?: Transport, setup?: (sim: GameSim) => void) {
   if (game) return;
   const code = room?.code ?? '';
-  game = await startHost(canvas, room, controls, (joined) => {
+  game = await startHost(opts(), room, (joined) => {
     menu.netStatus(joined ? '' : `Arkadaşın ayrıldı. Oda kodu hâlâ geçerli: ${code}`);
-  }, first);
+  }, first, setup);
   play();
+}
+
+// Ölçüm modu (?bench=300): tek başına oyun, oyuncunun önüne 300 sandık
+const bench = Number(new URLSearchParams(location.search).get('bench') ?? 0);
+if (bench > 0) {
+  void beginHost(undefined, (sim) => {
+    sim.jumpTo('containers');
+    sim.debugSpawnCrates(bench, { x: -28, z: -22 });
+  });
 }
 
 function play() {

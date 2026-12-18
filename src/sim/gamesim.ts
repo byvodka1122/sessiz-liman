@@ -441,9 +441,9 @@ export class GameSim implements MissionHost {
   }
 
   /** Performans denemesi: sahanın ortasına üst üste sandıklar. */
-  debugSpawnCrates(n: number): void {
+  debugSpawnCrates(n: number, origin: { x: number; z: number } = { x: -20, z: 20 }): void {
     for (let i = 0; i < n; i++) {
-      const id = spawnProp(this.world, 'crate', { x: -20 + (i % 10) * 0.9, y: 0.4 + Math.floor(i / 100) * 0.81, z: 20 + Math.floor((i % 100) / 10) * 0.9 }, 0);
+      const id = spawnProp(this.world, 'crate', { x: origin.x + (i % 10) * 0.9, y: 0.4 + Math.floor(i / 100) * 0.81, z: origin.z + Math.floor((i % 100) / 10) * 0.9 }, 0);
       this.destruction.register(id, 'crate', PROP_HEALTH.crate, i + 1);
     }
   }
