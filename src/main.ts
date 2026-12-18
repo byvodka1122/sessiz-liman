@@ -168,7 +168,7 @@ function errorText(e: unknown): string {
 
 // ── ölçüm ve test kipleri ────────────────────────────────────────────────
 // ?debug=1: uçtan uca testler için window.__slDebug
-if (params.has('debug')) installTestApi(controls, () => (game && 'sim' in game ? (game as unknown as { sim: GameSim }).sim : null), () => lastView);
+if (params.has('debug')) installTestApi(controls, () => (game && 'sim' in game ? (game as unknown as { sim: GameSim }).sim : null), () => lastView, () => game?.renderer.camera ?? null);
 // ?bench=300: tek başına oyun, oyuncunun önüne 300 sandık
 const bench = Number(params.get('bench') ?? 0);
 // ?debugStep=warehouse: tek başına oyun, depoda başlar; __slFinish() telsize gidip E'ye basar

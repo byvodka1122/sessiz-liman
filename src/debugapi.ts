@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { GameSim, Snapshot } from './sim/gamesim';
 import type { MissionStep } from './level/leveldef';
 import type { Controls } from './ui/controls';
@@ -17,6 +18,10 @@ export interface SlTestApi {
   spawn(kind: PropKind, x: number, z: number, full?: boolean): number;
   /** host: (x,z)'ye en yakın `kind` nesne */
   nearest(kind: string, x: number, z: number): BodyInfo | null;
+  /** host: düşmanlar (konum, can, sağ mı) */
+  /** dünya noktasının ekrandaki yeri (CSS piksel) */
+  toScreen(x: number, y: number, z: number): { x: number; y: number } | null;
+  enemies(): { id: number; p: { x: number; y: number; z: number }; hp: number; alive: boolean }[];
   /** varil ve sandık gibi hareketli nesnelerin son konumları (host: simülasyon, katılan: ekrandaki görüntü) */
   bodies(): BodyInfo[];
   /** her kareye eklenecek düğmeler (Btn bit maskesi); 0 bırakır */
@@ -27,7 +32,7 @@ export interface SlTestApi {
 
 const MOVING = new Set(['barrel', 'barrelRed', 'crate', 'waterBarrier', 'concreteBarrier', 'pallet', 'fence']);
 
-export function installTestApi(controls: Controls, sim: () => GameSim | null, view: () => Snapshot | null): void {
+export function installTestApi(controls: Controls, sim: () => GameSim | null, view: () => Snapshot | null, camera: () => THREE.Camera | null = () => null): void {
   const needSim = () => { const s = sim(); if (!s) throw new Error('yalnızca host'); return s; };
   const fromSnap = (s: Snapshot | null): BodyInfo[] => (s ? s.bodies.filter((b) => MOVING.has(b.kind ?? '')).map((b) => ({ id: b.id, kind: b.kind!, p: { ...b.p } })) : []);
   const api: SlTestApi = {
@@ -40,6 +45,12 @@ export function installTestApi(controls: Controls, sim: () => GameSim | null, vi
       if (PROP_HEALTH[kind] !== Infinity || kind === 'barrelRed') s.destruction.register(id, kind, PROP_HEALTH[kind], id);
       return id;
     },
+    toScreen: (x, y, z) => {
+      const c = camera(); if (!c) return null;
+      const v = new THREE.Vector3(x, y, z).project(c);
+      return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight };
+    },
+    enemies: () => needSim().enemies.map((e) => ({ id: e.id, p: e.controller.position(), hp: e.health.hp, alive: e.alive })),
     nearest: (kind, x, z) => {
       let best: BodyInfo | null = null, bd = Infinity;
       for (const b of fromSnap(needSim().snapshot(true))) {

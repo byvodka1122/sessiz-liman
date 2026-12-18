@@ -233,6 +233,28 @@ describe('sessions over a fake link', () => {
 });
 
 describe('host keeps the room when the guest drops', () => {
+  it("host player's own bullets kill an enemy while lag compensation is on", async () => {
+    const level: LevelDef = {
+      ...ISKELE,
+      statics: [{ at: { x: 0, y: -0.5, z: 0 }, half: { x: 30, y: 0.5, z: 30 }, material: 'concrete', tag: 'ground' }],
+      props: [], coverPoints: [],
+      enemies: [{ kind: 'rifleman', zone: 'containers', at: { x: 0, y: 0, z: 10 }, patrol: [] }],
+      checkpoints: { ...ISKELE.checkpoints, landing: [{ x: 0, y: 0, z: 0 }, { x: 2, y: 0, z: 0 }] },
+    };
+    const clock = new ManualClock();
+    const sim = await GameSim.create(level, 7);
+    sim.addPlayer(0);
+    const host = new HostSession(sim, null, { now: () => clock.now() }); // lagCompensation varsayılan: açık
+    const enemy = sim.enemies[0];
+    for (let i = 0; i < 120 && enemy.alive; i++) {
+      const me = sim.player(0)!.controller.position(), ep = enemy.controller.position();
+      host.tick({ ...emptyInput(i + 1), aimX: ep.x - me.x, aimZ: ep.z - me.z, aimY: 1.2, buttons: (i % 6 < 3 ? Btn.Fire : 0) | Btn.Aim });
+      clock.advance(FRAME_MS);
+    }
+    expect(enemy.health.hp).toBeLessThan(100);
+    expect(enemy.alive).toBe(false);
+  });
+
   it('guest drops, host continues, a new guest can attach', async () => {
     const clock = new ManualClock();
     const sim = await GameSim.create(QUIET, 5);

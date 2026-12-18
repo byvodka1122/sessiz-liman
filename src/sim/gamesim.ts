@@ -246,7 +246,8 @@ export class GameSim implements MissionHost {
 
   // ── atış ve hasar ──────────────────────────────────────────────────────
   private resolveShot(s: Shot, slot?: 0 | 1) {
-    const lag = slot !== undefined && this.lagHit ? this.lagHit : null;
+    // gecikme telafisi yalnızca uzaktaki oyuncu (katılan, slot 1) için; odayı kuranın mermisi düşmanlara doğrudan çarpar
+    const lag = slot === 1 && this.lagHit ? this.lagHit : null;
     const living = lag ? this.enemies.filter((e) => e.alive).map((e) => e.id) : [];
     const hits = traceShot(this.world, s, this.rng, living);
     const shooter = this.actors.get(s.shooter);
