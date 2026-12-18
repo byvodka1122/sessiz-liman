@@ -72,7 +72,7 @@ Oyun tamamen statiktir: `npm run build` komutunun ürettiği `dist/` klasörü h
 npm run build
 ```
 
-**GitHub Pages:** `dist/` içeriğini `gh-pages` dalına koy (örneğin `npx gh-pages -d dist`), sonra deponun Settings → Pages bölümünde kaynak olarak `gh-pages` dalını seç.
+**GitHub Pages:** Depo, `main` dalına her gönderimde oyunu kendiliğinden derleyip yayınlar (`.github/workflows/pages.yml`). Bir kez açman yeterli: deponun Settings → Pages bölümünde Source olarak "GitHub Actions"ı seç. Adres `https://<kullanıcı-adı>.github.io/sessiz-liman/` olur. Özel (private) depolarda Pages yalnızca ücretli GitHub planlarında çalışır; ücretsiz hesapta depoyu herkese açık yapman gerekir.
 
 **itch.io:** `dist/` klasörünün içindekileri (klasörün kendisini değil) bir zip dosyası yap. itch.io'da yeni bir proje oluştur, türü "HTML" seç, zip'i yükle ve "This file will be played in the browser" kutusunu işaretle.
 
