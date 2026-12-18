@@ -39,6 +39,12 @@ interface Entry {
   createdTick: number;
 }
 
+/** yuvarlanma direncinin yerine geçen sönüm (1/s) */
+export const ROLL_LINEAR_DAMPING = 0.05;
+export const ROLL_ANGULAR_DAMPING = 0.3;
+/** yuvarlanma direnci katsayısı (çelik varil, beton zemin) */
+export const ROLL_CRR = 0.06;
+
 let initPromise: Promise<void> | null = null;
 
 export class PhysicsWorld {
@@ -61,8 +67,38 @@ export class PhysicsWorld {
   }
 
   step(): void {
+    this.rollingResistance();
     this.raw.step();
     this.tick++;
+  }
+
+  /** Yuvarlanan (silindir, küre) gövdelerde sabit bir frenleme momenti: |ω| her adımda α·dt kadar azalır ve sıfırda durur.
+   *  Yere değme yerine dikey hızın küçüklüğü kullanılır; havadaki dönüş için bu fark önemsiz kalır. */
+  /** Yuvarlanan gövdelerde sabit bir frenleme momenti (yuvarlanma direnci): F = Crr·m·g, moment F·r, α = F·r / I.
+   *  Silindirde yalnızca kendi ekseni etrafındaki dönüş frenlenir (devrilme ve sallanma etkilenmez), kürede tüm dönüş.
+   *  Yere değme yerine dikey hızın küçüklüğü kullanılır; havadaki dönüş için bu fark önemsiz kalır. */
+  private rollingResistance(): void {
+    for (const e of this.entries.values()) {
+      const s = e.def.shape;
+      if (!e.def.dynamic || e.def.kinematic || (s.kind !== 'cylinder' && s.kind !== 'ball')) continue;
+      const b = e.body;
+      if (b.isSleeping() || Math.abs(b.linvel().y) > 0.5) continue;
+      const w = b.angvel();
+      if (s.kind === 'ball') {
+        const m = Math.hypot(w.x, w.y, w.z);
+        if (m === 0) continue;
+        const k = Math.max(0, m - (2.5 * ROLL_CRR * -GRAVITY * DT) / s.radius) / m;
+        b.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, false);
+        continue;
+      }
+      // silindirin ekseni: gövdenin yerel y ekseni, dünyada
+      const q = b.rotation();
+      const ax = { x: 2 * (q.x * q.y - q.w * q.z), y: 1 - 2 * (q.x * q.x + q.z * q.z), z: 2 * (q.y * q.z + q.w * q.x) };
+      const along = w.x * ax.x + w.y * ax.y + w.z * ax.z;
+      if (along === 0) continue;
+      const cut = Math.min(Math.abs(along), (2 * ROLL_CRR * -GRAVITY * DT) / s.radius) * Math.sign(along);
+      b.setAngvel({ x: w.x - ax.x * cut, y: w.y - ax.y * cut, z: w.z - ax.z * cut }, false);
+    }
   }
 
   add(def: BodyDef, forcedId?: EntityId): EntityId {
@@ -74,6 +110,8 @@ export class PhysicsWorld {
     rb.setTranslation(def.position.x, def.position.y, def.position.z);
     if (def.rotation) rb.setRotation(def.rotation);
     if (def.ccd) rb.setCcdEnabled(true);
+    // Rapier'de yuvarlanma direnci yok; küçük sönüm olmadan yuvarlanan bir varil sonsuza dek gider
+    if (def.dynamic && !def.kinematic) rb.setLinearDamping(ROLL_LINEAR_DAMPING).setAngularDamping(ROLL_ANGULAR_DAMPING);
     const body = this.raw.createRigidBody(rb);
     const cd = PhysicsWorld.colliderDesc(def.shape);
     const m = MATERIALS[def.material];

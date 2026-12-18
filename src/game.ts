@@ -29,6 +29,8 @@ export interface SlDebug {
   applyMs?: number;
   renderMs?: number;
   drawCalls?: number;
+  /** bu oturumda görülen olay sayıları, türe göre */
+  events?: Record<string, number>;
   /** ölçüm: true iken sahne güncellenir ama GPU'ya çizim gönderilmez */
   skipRender?: boolean;
 }
@@ -61,7 +63,7 @@ class View {
     this.renderer.loadLevel(ISKELE);
     o.controls.aimResolver = (cx, cy) => {
       const me = this.me;
-      return this.renderer.screenToWorld(cx, cy, me ? me.y - 0.9 + 1.0 : 1);
+      return this.renderer.screenToWorld(cx, cy, me ? me.y + 1.0 : 1); // me: ayak; bel hizasındaki düzlem
     };
     this.dbg.renderer = 'webgl';
     this.dbg.gpu = this.renderer.gpuName();
@@ -77,6 +79,8 @@ class View {
     const t1 = performance.now();
     if (!this.dbg.skipRender) this.renderer.render();
     this.o.onFrame?.(s, events, this.slot);
+    const ev = (this.dbg.events ??= {});
+    for (const e of events) ev[e.t] = (ev[e.t] ?? 0) + 1;
     const t2 = performance.now();
     this.dbg.applyMs = avg(this.dbg.applyMs, t1 - t0);
     this.dbg.renderMs = avg(this.dbg.renderMs, t2 - t1);
@@ -122,10 +126,11 @@ export async function startGuest(o: StartOptions, t: Transport, onClosed: (reaso
   const ctrl = new PlayerController(world, ISKELE.checkpoints.landing[1]);
   const guest = new GuestSession(t, ctrl, { world });
   const view = new View(o, 1);
+  const dbg = debugState();
   let loop: FixedLoop | null = null;
   guest.onClosed = (reason) => { loop?.stop(); onClosed(reason); };
   loop = new FixedLoop(
-    () => { guest.onFrame(o.controls.frame()); },
+    () => { const a = performance.now(); guest.onFrame(o.controls.frame()); dbg.simMs = avg(dbg.simMs, performance.now() - a); },
     () => { const v = guest.view(performance.now()); if (v) view.draw(v, guest.events()); },
   );
   loop.start();

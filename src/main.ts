@@ -12,6 +12,8 @@ import type { GameSim, Snapshot } from './sim/gamesim';
 import type { GameEvent } from './sim/events';
 import { Btn } from './sim/input';
 import { ISKELE } from './level/iskele';
+import { lagged } from './net/lagged';
+import { installTestApi } from './debugapi';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 canvas.width = innerWidth;
@@ -50,7 +52,9 @@ const actions: MenuActions = {
     const my = ++attempt;
     menu.busy('Bağlanılıyor…');
     try {
-      const t = await joinRoom(code);
+      const raw = await joinRoom(code);
+      const lag = Number(params.get('lag') ?? 0);
+      const t = lag > 0 ? lagged(raw, lag) : raw;
       if (my !== attempt) { t.close(); return; }
       dbg.role = 'guest';
       game = await startGuest(opts(), t, (reason) => toMenu(reason));
@@ -91,12 +95,15 @@ async function beginHost(first?: Transport, setup?: (sim: GameSim) => void) {
   play(0);
 }
 
+let lastView: Snapshot | null = null;
+
 /** Her çizim karesi: arayüz, telsiz, ses, sonuç ekranı. */
 function onFrame(s: Snapshot, events: GameEvent[], slot: 0 | 1) {
+  lastView = s;
   hud?.update(s, slot);
   hud?.toggleMap(controls.mapHeld);
   const me = s.players.find((p) => p.slot === slot);
-  if (me && sound) sound.onEvents(events, { x: me.move.p.x, y: me.move.p.y + 0.6, z: me.move.p.z }, me.move.facing);
+  if (me && sound) sound.onEvents(events, { x: me.move.p.x, y: me.move.p.y + 1.6, z: me.move.p.z }, me.move.facing); // kulak hizası
   for (const e of events) {
     if (e.t === 'dialogue') dialogue?.push(e.who, e.line);
     if (e.t === 'missionDone' && !finished) {
@@ -149,6 +156,7 @@ function toMenu(message: string) {
   for (const id of ['briefing', 'results']) document.getElementById(id)?.remove();
   controls.enabled = true;
   controls.extraButtons = 0;
+  controls.scriptAim = null;
   dbg.state = 'menu'; dbg.role = ''; dbg.message = message; dbg.players = [];
   menu.netStatus('');
   menu.main(message);
@@ -159,6 +167,8 @@ function errorText(e: unknown): string {
 }
 
 // ── ölçüm ve test kipleri ────────────────────────────────────────────────
+// ?debug=1: uçtan uca testler için window.__slDebug
+if (params.has('debug')) installTestApi(controls, () => (game && 'sim' in game ? (game as unknown as { sim: GameSim }).sim : null), () => lastView);
 // ?bench=300: tek başına oyun, oyuncunun önüne 300 sandık
 const bench = Number(params.get('bench') ?? 0);
 // ?debugStep=warehouse: tek başına oyun, depoda başlar; __slFinish() telsize gidip E'ye basar

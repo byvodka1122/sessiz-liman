@@ -36,6 +36,16 @@ describe('PhysicsWorld', () => {
     expect(world.transform(id).p.y).toBeCloseTo(0.45, 1);
   });
 
+  it('a barrel rolling on its side at 3 m/s comes to rest within 10 s (rolling resistance)', () => {
+    const q = { x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }; // yan yatmış: ekseni z boyunca
+    const id = world.add({ shape: { kind: 'cylinder', radius: 0.3, halfHeight: 0.45 }, position: { x: 0, y: 0.3, z: 0 }, rotation: q, material: 'metal', mass: 20, dynamic: true });
+    world.setVelocity(id, { x: 3, y: 0, z: 0 }, { x: 0, y: 0, z: -10 });
+    for (let i = 0; i < 600; i++) world.step();
+    const v = world.body(id).linvel();
+    expect(Math.hypot(v.x, v.y, v.z)).toBeLessThan(0.02);
+    expect(world.transform(id).p.x).toBeLessThan(15);
+  });
+
   it('light push tips empty barrel, not full one', () => {
     const empty = barrel(world, 0, 20), full = barrel(world, 3, 200);
     for (let i = 0; i < 30; i++) world.step();

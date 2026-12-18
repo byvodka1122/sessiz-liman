@@ -22,7 +22,7 @@ export const GRAVITY = -9.81;
 export interface PeerServerConfig { host: string; port: number; path: string; secure: boolean; local: boolean }
 const env = ((import.meta as unknown as { env?: Record<string, string | undefined> }).env) ?? {};
 export const PEER_SERVER: PeerServerConfig | null = env.VITE_PEER_HOST
-  ? { host: env.VITE_PEER_HOST, port: Number(env.VITE_PEER_PORT ?? 9000), path: '/sl', secure: false, local: true }
+  ? { host: env.VITE_PEER_HOST, port: Number(env.VITE_PEER_PORT ?? 9000), path: env.VITE_PEER_PATH ?? '/sl', secure: env.VITE_PEER_SECURE === '1', local: env.VITE_PEER_SECURE !== '1' }
   : null;
 export const PEER_ID_PREFIX = 'sessizliman-';
 export const JOIN_TIMEOUT_MS = 10000;

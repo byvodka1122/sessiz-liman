@@ -241,8 +241,8 @@ export class Renderer {
       const dx = aim.x - p.x, dz = aim.z - p.z;
       const l = Math.hypot(dx, dz) || 1;
       const k = aiming ? 5 : 2;
-      this.camTarget.set(p.x, p.y - 0.9, p.z);
-      this.fill.position.set(p.x, p.y + 3, p.z + 1.5);
+      this.camTarget.set(p.x, p.y, p.z); // p: ayak
+      this.fill.position.set(p.x, p.y + 3.9, p.z + 1.5);
       this.camOffset.lerp(_p.set((dx / l) * k, 0, (dz / l) * k), 0.08);
     }
   }
@@ -306,7 +306,7 @@ export class Renderer {
       a.seen = true;
       const speed = Math.hypot(p.x - a.last.x, p.z - a.last.z) / Math.max(dt, 1e-3);
       a.last.set(p.x, p.y, p.z);
-      a.fig.root.position.set(p.x, p.y - 0.9, p.z);
+      a.fig.root.position.set(p.x, p.y, p.z); // p: ayak
       a.fig.root.rotation.y = facing;
       poseFigure(a.fig, speed, stance, dt);
     };
@@ -449,7 +449,7 @@ export class Renderer {
   private updateArrow() {
     const friend = this.view?.players.find((p) => p.slot !== this.localSlot);
     if (!friend) { this.arrow.style.display = 'none'; return; }
-    const v = new THREE.Vector3(friend.move.p.x, friend.move.p.y + 1, friend.move.p.z).project(this.camera);
+    const v = new THREE.Vector3(friend.move.p.x, friend.move.p.y + 1.2, friend.move.p.z).project(this.camera);
     const inside = v.z < 1 && Math.abs(v.x) <= 0.95 && Math.abs(v.y) <= 0.95;
     if (inside) { this.arrow.style.display = 'none'; return; }
     let x = v.x, y = v.y;
