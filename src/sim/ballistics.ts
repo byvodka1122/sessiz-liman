@@ -2,6 +2,7 @@ import { RICOCHET_MAX_DEG } from '../config';
 import { MATERIALS } from './materials';
 import type { EntityId, PhysicsWorld, Vec3 } from './physics';
 import type { ShotHit } from './events';
+import { BULLET_PUSH_SCALE } from '../config';
 
 export interface Shot { shooter: EntityId; origin: Vec3; dir: Vec3; speed: number; damage: number; impulse: number }
 
@@ -33,7 +34,8 @@ export function traceShot(world: PhysicsWorld, shot: Shot, rng: () => number, ex
     const grazingDeg = (Math.asin(Math.max(-1, Math.min(1, cosIn))) * 180) / Math.PI;
 
     const push = (k: number) => {
-      if (world.isDynamic(h.id)) world.applyImpulse(h.id, { x: dir.x * shot.impulse * frac * k, y: dir.y * shot.impulse * frac * k, z: dir.z * shot.impulse * frac * k }, h.point);
+      const j = shot.impulse * frac * k * BULLET_PUSH_SCALE;
+      if (world.isDynamic(h.id)) world.applyImpulse(h.id, { x: dir.x * j, y: dir.y * j, z: dir.z * j }, h.point);
     };
 
     if (m.ricochet && grazingDeg < RICOCHET_MAX_DEG && ricochets < MAX_RICOCHETS) {

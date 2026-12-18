@@ -69,6 +69,21 @@ describe('GameSim', () => {
     expect(sim.snapshot(true).enemies[0].state).toBe('dead');
   });
 
+  it('a short rifle burst knocks an empty barrel over, like the reference video', async () => {
+    const level: LevelDef = { ...RANGE, props: [{ kind: 'barrel', at: { x: 0, y: 0.44, z: 6 }, yaw: 0, full: false }], enemies: [] };
+    const sim = await GameSim.create(level, 3);
+    sim.addPlayer(0);
+    const id = sim.snapshot(true).bodies.find((b) => b.kind === 'barrel')!.id;
+    for (let i = 0; i < 90; i++) {
+      // 6 mermilik seri, sonra bekle
+      sim.input(0, frame({ aimX: 0, aimY: 0.75, aimZ: 6, buttons: (i < 30 ? Btn.Fire : 0) | Btn.Aim }));
+      sim.tick();
+    }
+    const q = sim.world.transform(id).q;
+    const tilt = (Math.acos(Math.max(-1, Math.min(1, 1 - 2 * (q.x * q.x + q.z * q.z)))) * 180) / Math.PI;
+    expect(tilt).toBeGreaterThan(45);
+  });
+
   it('a red barrel hit by a bullet leaks, burns and explodes', async () => {
     const level: LevelDef = { ...RANGE, props: [{ kind: 'barrelRed', at: { x: 0, y: 0.44, z: 6 }, yaw: 0 }], enemies: [] };
     const sim = await GameSim.create(level, 12);

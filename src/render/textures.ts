@@ -79,7 +79,7 @@ export function concreteTexture(): THREE.Texture | null {
 export function asphaltTexture(): THREE.Texture | null {
   return make('asphalt', 256, (g, s, rnd) => {
     const n = noiseField(s, rnd, 5);
-    paintNoise(g, s, n, (v) => { const k = 52 + v * 40 + (rnd() < 0.04 ? 30 : 0); return [k, k, k * 1.04]; });
+    paintNoise(g, s, n, (v) => { const k = 96 + v * 30 + (rnd() < 0.04 ? 18 : 0); return [k * 0.8, k * 0.93, k * 1.06]; }); // gündüz: açık arduvaz beton
   }, 1);
 }
 

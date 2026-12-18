@@ -56,6 +56,11 @@ const props: LevelProp[] = [
   p('crate', -50, -22), p('crate', -49.1, -22), p('crate', -49.55, -22, 0.2, undefined, 1.21),
   p('pallet', -46, -17), p('barrel', -54, -15), p('barrel', -53.4, -15.5), p('barrel', -31, -23, 0, false),
   p('fence', -38, -18), p('concreteBarrier', -44, -23), p('waterBarrier', -30, -16, Q),
+  // iskele çıkışının batısında atış köşesi (yolu kapatmaz): çitler, boş su bariyerleri, boş variller, beton bariyer
+  p('fence', -54, -25.4), p('fence', -50.6, -25.4),
+  p('waterBarrier', -57, -27.6, 0, false), p('waterBarrier', -55.2, -27.6, 0, false),
+  p('barrel', -52.6, -27.9, 0, false), p('barrel', -51.9, -27.3, 0, false), p('barrel', -51.1, -28, 0, false),
+  p('concreteBarrier', -48.4, -27.6), p('crate', -47, -26.4),
   // konteyner sahası
   p('container', -15, -18), p('container', 2, -18), p('container', -15, -6), p('container', 14, -6),
   p('container', -4, 6), p('container', 16, 8), p('container', 22, -16, Q),

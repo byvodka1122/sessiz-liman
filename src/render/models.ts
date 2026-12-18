@@ -209,10 +209,10 @@ function figureGeometry(kind: 'operator' | 'operator2' | 'militia', seed: number
   const key = `${kind}-${seed % 3}`;
   const hit = figCache.get(key);
   if (hit) return hit;
-  const cloth = kind === 'militia' ? [0x5b5444, 0x4a4f3a, 0x6a5a48][seed % 3] : kind === 'operator' ? 0x23282c : 0x2b2a26;
-  const vest = kind === 'militia' ? [0x2e3a4f, 0x3b3328, 0x283028][seed % 3] : 0x3b4033;
+  const cloth = kind === 'militia' ? [0x5b5444, 0x4a4f3a, 0x6a5a48][seed % 3] : kind === 'operator' ? 0xcfd2d3 : 0xc4ad84;
+  const vest = kind === 'militia' ? [0x2e3a4f, 0x3b3328, 0x283028][seed % 3] : kind === 'operator' ? 0x25282b : 0x3a382c;
   const skin = [0xc9a07e, 0xa47a58, 0x8a6446][seed % 3];
-  const helmet = kind === 'militia' ? 0x1f1f1f : 0x30352c;
+  const helmet = kind === 'militia' ? 0x1f1f1f : kind === 'operator' ? 0xf2f2ef : 0xb89c6c;
   const steel = 0x1c2024;
   const parts = [
     tinted(new THREE.CapsuleGeometry(0.17, 0.32, 3, 8).scale(1.15, 1, 0.75).translate(0, 0.28, 0), cloth),
@@ -224,7 +224,6 @@ function figureGeometry(kind: 'operator' | 'operator2' | 'militia', seed: number
     tinted(box(0.03, 0.12, 0.05, 0.12, 0.32, 0.37), steel),
     tinted(new THREE.CylinderGeometry(0.018, 0.018, 0.3, 8).rotateX(Math.PI / 2).translate(0.12, 0.41, 0.77), steel),
   ];
-  if (kind !== 'militia') parts.push(tinted(box(0.08, 0.05, 0.06, 0, 0.76, 0.1), steel)); // gece görüş
   const torso = mergeGeometries(parts)!;
   const leg = tinted(new THREE.CapsuleGeometry(0.075, 0.72, 3, 6).translate(0, -0.36 - 0.075, 0), cloth);
   const arm = tinted(new THREE.CapsuleGeometry(0.06, 0.5, 3, 6).translate(0, -0.25 - 0.06, 0), cloth);
@@ -254,11 +253,20 @@ export function figure(kind: 'operator' | 'operator2' | 'militia', seed = 0): Fi
 
 /** Yürüme/çömelme duruşu. speed m/s. */
 export function poseFigure(f: Figure, speed: number, stance: string, dt: number): void {
-  f.phase += dt * Math.min(12, speed * 2.6);
-  const swing = Math.min(1, speed / 3) * 0.7;
   const crouch = stance === 'crouch' || stance === 'slide';
-  f.legL.rotation.x = Math.sin(f.phase) * swing - (crouch ? 1.1 : 0);
-  f.legR.rotation.x = -Math.sin(f.phase) * swing - (crouch ? 1.1 : 0);
-  f.hips.position.y = crouch ? 0.6 : 0.92 + Math.abs(Math.sin(f.phase)) * 0.03 * swing;
-  f.torso.rotation.x = crouch ? 0.35 : speed > 5 ? 0.18 : 0.05;
+  const moving = Math.min(1, speed / 2.5);
+  // adım sıklığı hızla artar; koşuda daha uzun ve hızlı adım
+  f.phase += dt * Math.min(13, 3 + speed * 1.9) * (speed > 0.15 ? 1 : 0);
+  const s = Math.sin(f.phase), c = Math.cos(f.phase);
+  const swing = moving * (speed > 5 ? 1.0 : 0.75);
+  f.legL.rotation.x = s * swing - (crouch ? 1.1 : 0);
+  f.legR.rotation.x = -s * swing - (crouch ? 1.1 : 0);
+  // gövde her adımda hafifçe iner-kalkar ve yana sallanır
+  f.hips.position.y = (crouch ? 0.6 : 0.92) + Math.abs(c) * 0.05 * moving;
+  f.hips.rotation.z = s * 0.06 * moving;
+  f.torso.rotation.x = crouch ? 0.35 : speed > 5 ? 0.28 : 0.05 + 0.05 * moving;
+  f.torso.rotation.y = -s * 0.12 * moving;
+  // tüfeği tutan kollar adımla birlikte hafifçe sallanır
+  f.armL.rotation.x = -1.2 + c * 0.12 * moving;
+  f.armR.rotation.x = -1.3 - c * 0.12 * moving;
 }

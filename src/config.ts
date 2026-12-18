@@ -26,3 +26,7 @@ export const PEER_SERVER: PeerServerConfig | null = env.VITE_PEER_HOST
   : null;
 export const PEER_ID_PREFIX = 'sessizliman-';
 export const JOIN_TIMEOUT_MS = 10000;
+
+/** Mermi itkisinin nesnelere etkisini büyütür. Gerçek bir tabanca/tüfek mermisi 20 kg'lık bir varili ancak
+ *  0,1–0,2 m/s iter ve sürtünme bunu anında yok eder; referans videodaki gibi okunur bir tepki için büyütülür. */
+export const BULLET_PUSH_SCALE = 6;

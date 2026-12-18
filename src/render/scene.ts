@@ -14,9 +14,10 @@ import { Particles } from './particles';
 import { INSTANCED_MODELS, figure, poseFigure, singleMesh, staticMaterial, mats, type Figure, type ModelDef } from './models';
 
 const SEA_Y = -1.6;
-const CAM_TILT = (60 * Math.PI) / 180;
-const CAM_DIST = { low: 16, medium: 16, high: 16 };
-const SHADOW_LAMPS: Record<Quality, number> = { low: 0, medium: 2, high: 4 };
+const CAM_TILT = (70 * Math.PI) / 180;
+const CAM_DIST = { low: 12, medium: 12, high: 12 };
+/** güneş gölgesi harita boyutu; 0: gölge yok */
+const SUN_SHADOW: Record<Quality, number> = { low: 0, medium: 1024, high: 2048 };
 const PIXEL_RATIO: Record<Quality, number> = { low: 0.75, medium: 1, high: 2 };
 
 /** Liman lambaları (görsel; fizikte yok). */
@@ -86,7 +87,7 @@ const _p = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _one = new THREE.Vector3(1, 1, 1);
 
-interface Actor { fig: Figure; light?: THREE.SpotLight; last: THREE.Vector3; seen: boolean }
+interface Actor { fig: Figure; light?: THREE.SpotLight; last: THREE.Vector3; seen: boolean; speed?: number }
 interface Tracer { line: THREE.Line; left: number }
 
 /**
@@ -118,24 +119,23 @@ export class Renderer {
   private lasers: THREE.Line[] = [];
   private raycaster = new THREE.Raycaster();
   private aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  private lamps: THREE.SpotLight[] = [];
   /** yerel oyuncunun üstünde yumuşak dolgu ışığı: karakter karanlıkta da okunur */
-  private fill = new THREE.PointLight(0x9ab8d0, 25, 9, 1.5);
-  private shadowSet = '';
+  private fill = new THREE.PointLight(0x9ab8d0, 0, 1, 1.5);
+  /** gündüz güneşi: gölgesi kamera hedefini izler */
+  private sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
 
   constructor(private canvas: HTMLCanvasElement, private quality: Quality) {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
     this.gl.setPixelRatio(Math.min(devicePixelRatio, PIXEL_RATIO[quality]));
-    this.gl.shadowMap.enabled = SHADOW_LAMPS[quality] > 0;
+    this.gl.shadowMap.enabled = SUN_SHADOW[quality] > 0;
     this.gl.shadowMap.type = quality === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
-    this.gl.toneMappingExposure = 1.35;
+    this.gl.toneMappingExposure = 1.0;
     this.gl.outputColorSpace = THREE.SRGBColorSpace;
-    this.scene.background = new THREE.Color(0x05090d);
-    this.scene.fog = new THREE.FogExp2(0x0a1419, 0.022);
+    this.scene.background = new THREE.Color(0x24323d);
+    this.scene.fog = new THREE.Fog(0x24323d, 45, 90);
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.5, 120);
     this.scene.add(this.world);
-    this.scene.add(this.fill);
     this.decals = new DecalPool(this.world);
     this.particles = new Particles(this.world, quality, (x, z) => (z < -30.5 && !(x > -44 && x < -36 && z > -40) ? SEA_Y : 0));
     this.lights();
@@ -162,32 +162,29 @@ export class Renderer {
   }
 
   private lights() {
-    this.scene.add(new THREE.HemisphereLight(0x52708a, 0x15181c, 1.6));
-    const moon = new THREE.DirectionalLight(0x8fb0d8, 1.1);
-    moon.position.set(-30, 50, -20);
-    this.scene.add(moon);
+    // videodaki atış alanı gibi aydınlık, yumuşak gün ışığı
+    this.scene.add(new THREE.HemisphereLight(0xe8eef4, 0x3c4650, 1.9));
+    this.sun.position.set(-8, 20, 6);
+    const n = SUN_SHADOW[this.quality];
+    if (n) {
+      this.sun.castShadow = true;
+      this.sun.shadow.mapSize.set(n, n);
+      const c = this.sun.shadow.camera;
+      c.left = -22; c.right = 22; c.top = 22; c.bottom = -22; c.near = 1; c.far = 60;
+      this.sun.shadow.bias = -0.0004;
+      this.sun.shadow.normalBias = 0.03;
+    }
+    this.scene.add(this.sun, this.sun.target);
     const pole = mats().darkSteel;
     LAMPS.forEach((l) => {
-      const spot = new THREE.SpotLight(0xffc98a, 900, 36, 0.85, 0.5, 1.5);
-      spot.position.set(l.x, 8, l.z);
-      spot.target.position.set(l.x + 1.5, 0, l.z + 1.5);
-      if (SHADOW_LAMPS[this.quality] > 0) {
-        spot.shadow.mapSize.set(this.quality === 'high' ? 2048 : 1024, this.quality === 'high' ? 2048 : 1024);
-        spot.shadow.bias = -0.0004;
-        spot.shadow.normalBias = 0.03;
-        spot.shadow.camera.near = 1;
-        spot.shadow.camera.far = 34;
-      }
-      this.scene.add(spot, spot.target);
-      this.lamps.push(spot);
-      // direk ve lamba başı
+      // liman lambaları: gündüz yanmaz, yalnızca direk olarak durur
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 8, 8), pole);
       post.position.set(l.x - 0.4, 4, l.z - 0.4);
       post.castShadow = true;
       const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.9), pole);
       arm.position.set(l.x - 0.2, 7.95, l.z - 0.2);
       arm.rotation.y = Math.PI / 4;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe2b0 }));
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), pole);
       head.position.set(l.x, 7.85, l.z);
       this.world.add(post, arm, head);
     });
@@ -204,8 +201,8 @@ export class Renderer {
       m.castShadow = s.tag !== 'ground' && s.tag !== 'pier';
       this.world.add(m);
     }
-    // deniz: koyu, hafif parlak
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(400, 160), new THREE.MeshStandardMaterial({ color: 0x06141c, roughness: 0.55, metalness: 0.4 }));
+    // deniz
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(400, 160), new THREE.MeshStandardMaterial({ color: 0x1f5468, roughness: 0.35, metalness: 0.2 }));
     sea.rotation.x = -Math.PI / 2;
     sea.position.set(0, SEA_Y, -110.5);
     this.world.add(sea);
@@ -293,18 +290,15 @@ export class Renderer {
       let a = this.actors.get(key);
       if (!a) {
         a = { fig: figure(kind, seed), last: new THREE.Vector3(p.x, p.y, p.z), seen: true };
-        if (torch) {
-          const l = new THREE.SpotLight(0xdfeeff, 60, 22, 0.42, 0.5, 1.5);
-          l.position.set(0.15, 1.45, 0.3);
-          l.target.position.set(0, 0, 6);
-          a.fig.root.add(l, l.target);
-          a.light = l;
-        }
+        void torch; // gündüz: el feneri yok
         this.actors.set(key, a);
         this.world.add(a.fig.root);
       }
       a.seen = true;
-      const speed = Math.hypot(p.x - a.last.x, p.z - a.last.z) / Math.max(dt, 1e-3);
+      // görüntü karesiyle simülasyon adımı aynı anda gelmeyebilir: hızı yumuşat
+      const raw = Math.hypot(p.x - a.last.x, p.z - a.last.z) / Math.max(dt, 1e-3);
+      a.speed = (a.speed ?? 0) + (Math.min(raw, 9) - (a.speed ?? 0)) * Math.min(1, dt * 10);
+      const speed = a.speed;
       a.last.set(p.x, p.y, p.z);
       a.fig.root.position.set(p.x, p.y, p.z); // p: ayak
       a.fig.root.rotation.y = facing;
@@ -336,7 +330,12 @@ export class Renderer {
           const attach = b && !STATIC_TAGS.has(b.kind ?? '') ? { id: h.id, p: b.p, q: b.q } : undefined;
           if (h.material !== 'flesh') this.decals.add(h.point, h.normal, h.material, attach);
           if (h.material === 'metal') this.particles.sparks(h.point, h.result === 'ricochet' ? reflect(h.dir, h.normal) : h.normal, h.result === 'ricochet' ? 20 : 10);
-          else if (h.material === 'flesh') this.particles.dust(h.point, h.normal, 0x4a1210, 4);
+          else if (h.material === 'flesh') {
+            this.particles.blood(h.point, h.dir);
+            // arkadaki zemine sıçrayan kan
+            const k = 0.6 + Math.random() * 1.2;
+            this.decals.add({ x: h.point.x + h.dir.x * k, y: 0.01, z: h.point.z + h.dir.z * k }, { x: 0, y: 1, z: 0 }, 'flesh', undefined, 3 + Math.random() * 2);
+          }
           else if (h.material === 'glass') this.particles.splash(h.point, 12);
           else this.particles.dust(h.point, h.normal, h.material === 'wood' ? 0x7a5a38 : h.material === 'plastic' ? 0xd06a2a : 0x8a8478);
           break;
@@ -367,6 +366,12 @@ export class Renderer {
         case 'leak': this.particles.stream(e.at, e.dir, e.fluid); break;
         case 'ignite': { const b = this.bodies.get(e.id); if (b) this.particles.fire({ x: b.p.x, y: b.p.y + 0.45, z: b.p.z }, 6); break; }
         case 'magDrop': this.particles.mag(e.at); break;
+        case 'death': {
+          // yere yığılan gövdenin altında kan gölü
+          const at = (e.ragdoll.parts.find((x) => x.bone === 'pelvis') ?? e.ragdoll.parts[0])?.p;
+          if (at) for (let i = 0; i < 3; i++) this.decals.add({ x: at.x + (Math.random() - 0.5) * 0.5, y: 0.01, z: at.z + (Math.random() - 0.5) * 0.5 }, { x: 0, y: 1, z: 0 }, 'flesh', undefined, 7 + Math.random() * 4);
+          break;
+        }
       }
     }
   }
@@ -388,6 +393,20 @@ export class Renderer {
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([start, end]), new THREE.LineBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending }));
     this.world.add(line);
     this.tracers.push({ line, left: 0.06 });
+  }
+
+  /** İmlecin altındaki nesnenin (varil, sandık, düşman, duvar) çarpma yüksekliği; açık zeminde null. */
+  pickHeight(clientX: number, clientY: number, maxDist = 45): number | null {
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const targets: THREE.Object3D[] = [];
+    for (const k of this.kinds.values()) targets.push(k.mesh);
+    for (const o of this.singles.values()) targets.push(o);
+    for (const [key, a] of this.actors) if (key !== `p${this.localSlot}` && a.fig.root.visible) targets.push(a.fig.root);
+    const hit = this.raycaster.intersectObjects(targets, true).find((h) => h.distance <= maxDist + 30);
+    if (!hit) return null;
+    return Math.max(0.15, Math.min(2.2, hit.point.y));
   }
 
   /** İmlecin dünya üzerindeki noktası (oyuncunun ayak hizasındaki düzlemde). */
@@ -421,20 +440,16 @@ export class Renderer {
     }
     this.camera.lookAt(this.camera.position.clone().sub(new THREE.Vector3(0, Math.sin(CAM_TILT), Math.cos(CAM_TILT))));
     this.updateArrow();
-    this.pickShadowLamps();
+    this.followSun();
     this.cullActors();
     if (this.composer) this.composer.render(); else this.gl.render(this.scene, this.camera);
   }
 
-  /** Gölge yalnızca kameraya en yakın N lambada (orta: 2, yüksek: 4). Değişince gölge haritası kurulur. */
-  private pickShadowLamps() {
-    const n = SHADOW_LAMPS[this.quality];
-    if (!n) return;
-    const order = this.lamps.map((l, i) => ({ i, d: (l.position.x - this.camTarget.x) ** 2 + (l.position.z - this.camTarget.z) ** 2 })).sort((a, b) => a.d - b.d).slice(0, n).map((x) => x.i);
-    const key = order.sort().join(',');
-    if (key === this.shadowSet) return;
-    this.shadowSet = key;
-    this.lamps.forEach((l, i) => { l.castShadow = order.includes(i); });
+  /** Güneş gölgesi kamera hedefini izler (gölge kutusu 44 m). */
+  private followSun() {
+    const t = this.camTarget;
+    this.sun.position.set(t.x - 8, t.y + 20, t.z + 6);
+    this.sun.target.position.set(t.x, t.y, t.z);
   }
 
   /** Kamera hedefinden 38 m'den uzak figürler çizilmez (sis zaten gizler). */

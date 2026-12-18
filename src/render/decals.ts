@@ -11,7 +11,7 @@ const LOOK: Record<MaterialKind, { color: number; size: number }> = {
   wood: { color: 0x2a1a0e, size: 0.11 },
   plastic: { color: 0x1a1a1a, size: 0.1 },
   glass: { color: 0xd8e6ee, size: 0.22 },
-  flesh: { color: 0x3a0f0c, size: 0.08 },
+  flesh: { color: 0x6a0b08, size: 0.08 },
 };
 
 interface Slot { serial: number; alive: boolean; body: EntityId; lp: THREE.Vector3; ln: THREE.Vector3; wp: THREE.Vector3; size: number }
@@ -50,13 +50,13 @@ export class DecalPool {
   get count(): number { return this.alive; }
 
   /** Yeni iz; `body` verilirse ona yapışır. Döndürülen sayı izin kimliğidir. */
-  add(point: Vec3, normal: Vec3, material: MaterialKind, body?: { id: EntityId; p: Vec3; q: Quat }): number {
+  add(point: Vec3, normal: Vec3, material: MaterialKind, body?: { id: EntityId; p: Vec3; q: Quat }, scale = 1): number {
     const serial = this.next++;
     const i = serial % this.max;
     const old = this.slots[i];
     if (old?.alive) this.kill(i);
     const look = LOOK[material];
-    const size = look.size * (0.8 + ((serial * 2654435761) % 1000) / 2500);
+    const size = scale * look.size * (0.8 + ((serial * 2654435761) % 1000) / 2500);
     const s: Slot = { serial, alive: true, body: -1, lp: new THREE.Vector3(point.x, point.y, point.z), ln: new THREE.Vector3(normal.x, normal.y, normal.z).normalize(), wp: new THREE.Vector3(point.x, point.y, point.z), size };
     if (body) {
       s.body = body.id;

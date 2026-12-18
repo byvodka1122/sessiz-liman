@@ -127,6 +127,13 @@ export class Particles {
     this.spray(at, normal, Math.ceil(count / 2), 4, 0.9, (v) => this.add({ p: new THREE.Vector3(at.x, at.y, at.z), v, max: 0.5, size: 0.025, color: c.clone().multiplyScalar(0.7), gravity: 1, drag: 0.3 }));
   }
 
+  /** Kan: mermi yönünde fışkıran damlalar ve ince bir sis. */
+  blood(at: Vec3, dir: Vec3, count = 14): void {
+    const dark = new THREE.Color(0x6e0806), mist = new THREE.Color(0x8a1410);
+    this.spray(at, dir, count, 3.2, 0.45, (v) => this.add({ p: new THREE.Vector3(at.x, at.y, at.z), v, max: this.r(0.5, 0.9), size: this.r(0.025, 0.05), color: dark, gravity: 1, drag: 0.4 }));
+    this.spray(at, dir, Math.ceil(count / 3), 1.2, 0.8, (v) => this.add({ p: new THREE.Vector3(at.x, at.y, at.z), v, max: 0.45, size: this.r(0.1, 0.18), grow: 0.6, color: mist, alpha: 0.6, drag: 3, gravity: 0.1 }));
+  }
+
   /** Duman bulutu (patlama, yangın, namlu). */
   smoke(at: Vec3, count = 18, radius = 1, dark = 0.18): void {
     for (let i = 0; i < count; i++) {

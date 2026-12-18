@@ -20,7 +20,9 @@ export class Controls {
   /** false iken (menü, ekranlar) girdi boş gönderilir. */
   enabled = true;
   /** İmleç → dünya noktası (kamera her kare hareket ettiği için her karede yeniden çözülür). */
-  aimResolver: ((clientX: number, clientY: number) => Vec3 | null) | null = null;
+  /** İmlecin dünya noktası; `aimY` varsa imlecin altında bir nesne vardır ve mermi o yüksekliğe gider. */
+  aimResolver: ((clientX: number, clientY: number) => (Vec3 & { aimY?: number }) | null) | null = null;
+  private aimHeight: number | null = null;
   /** Komut dosyası / test: nişan bu dünya noktasına kilitli. */
   scriptAim: Vec3 | null = null;
   /** Nişan alınan dünya noktası (son çözüm). */
@@ -69,6 +71,7 @@ export class Controls {
     const p = this.scriptAim ?? this.aimResolver!(this.cx, this.cy);
     if (!p) return;
     this.aimPoint = p;
+    this.aimHeight = this.scriptAim ? null : ((p as { aimY?: number }).aimY ?? null);
     // simülasyon karakterden imlece uzaklığı da kullanır (aimY ile birlikte dikey açı): birim vektör değil
     const dx = p.x - from.x, dz = p.z - from.z;
     if (Math.hypot(dx, dz) > 0.2) this.aim = { x: dx, z: dz };
@@ -96,6 +99,6 @@ export class Controls {
     if (this.down('Digit1')) b |= Btn.Weapon1;
     if (this.down('Digit2')) b |= Btn.Weapon2;
     void this.down('Tab'); // Tab: harita (arayüz okur)
-    return { seq: ++this.seq, moveX: mx, moveZ: mz, aimX: this.aim.x, aimZ: this.aim.z, aimY: this.scriptAim ? this.scriptAim.y : MUZZLE_STAND, buttons: b, tacticalSprint: this.tactical && (b & Btn.Run) !== 0 };
+    return { seq: ++this.seq, moveX: mx, moveZ: mz, aimX: this.aim.x, aimZ: this.aim.z, aimY: this.scriptAim ? this.scriptAim.y : this.aimHeight ?? MUZZLE_STAND, buttons: b, tacticalSprint: this.tactical && (b & Btn.Run) !== 0 };
   }
 }

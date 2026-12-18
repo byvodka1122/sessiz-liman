@@ -63,7 +63,10 @@ class View {
     this.renderer.loadLevel(ISKELE);
     o.controls.aimResolver = (cx, cy) => {
       const me = this.me;
-      return this.renderer.screenToWorld(cx, cy, me ? me.y + 1.0 : 1); // me: ayak; bel hizasındaki düzlem
+      const at = this.renderer.screenToWorld(cx, cy, me ? me.y + 1.0 : 1); // me: ayak; bel hizasındaki düzlem
+      if (!at) return null;
+      const h = this.renderer.pickHeight(cx, cy);
+      return h === null ? at : { ...at, aimY: h };
     };
     this.dbg.renderer = 'webgl';
     this.dbg.gpu = this.renderer.gpuName();
