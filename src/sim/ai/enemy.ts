@@ -67,6 +67,7 @@ const FLANK_TIMEOUT = 8;
 const UNDER_FIRE_SECONDS = 3;
 const NEAR_MISS = 2;
 const COVER_RANGE = 20;
+const PEEK_SECONDS = 1.5;
 
 const flat = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -90,6 +91,7 @@ export class Enemy {
   private coverEvalT = 0;
   private burstLeft = 0;
   private pauseT = 0;
+  private peekT = 0;
   private flankT = 0;
   private flanked = false;
   private camp: { at: Vec3; t: number } | null = null;
@@ -101,7 +103,7 @@ export class Enemy {
   private prevFire = false;
   private seq = 0;
 
-  constructor(readonly kind: EnemyKind, private world: PhysicsWorld, spawn: Vec3, private patrol: Vec3[]) {
+  constructor(readonly kind: EnemyKind, private world: PhysicsWorld, private spawn: Vec3, private patrol: Vec3[]) {
     this.spec = ENEMY_KINDS[kind];
     this.controller = new PlayerController(world, spawn);
     this.health = new Health(this.spec.hp, false);
@@ -112,6 +114,17 @@ export class Enemy {
   get id(): EntityId { return this.controller.id; }
   get underFireRecently(): boolean { return this.underFireT > 0; }
   get alive(): boolean { return this.health.state !== 'dead'; }
+
+  /** Kontrol noktasından yeniden başlarken: başlangıç yerine döner, uyarıyı unutur. */
+  reset(): void {
+    if (!this.alive) return;
+    this.controller.teleport(this.spawn);
+    this.state = 'patrol';
+    this.targetIdx = null; this.lastKnown = null; this.sees = false;
+    this.coverPoint = null; this.flankPoint = null; this.laser = null;
+    this.underFireT = 0; this.camp = null; this.flanked = false; this.burstLeft = 0; this.pauseT = 0; this.laserT = 0;
+    this.patrolIdx = 0; this.patrolWait = 0;
+  }
 
   /** Dışarıdan uyarı (ör. telsizle haber, ya da test). */
   alertTo(playerIdx: number | null, at: Vec3): void {
@@ -262,9 +275,11 @@ export class Enemy {
       } else this.coverPoint = null;
     }
 
+    this.peekT -= dt;
     if (this.coverPoint && flat(pos, this.coverPoint) > 0.6) this.state = 'cover';
-    else if (this.state === 'cover' && this.pauseT <= 0 && this.sees) { this.state = 'suppress'; this.burstLeft = this.burstCount(ctx); }
-    else if (this.state === 'suppress' && this.coverPoint && this.burstLeft <= 0) { this.state = 'cover'; this.pauseT = this.pauseTime(ctx); }
+    // siperden kalkıp bak: çömelikken göremese de son bilinen yere doğru başını kaldırır
+    else if (this.state === 'cover' && this.pauseT <= 0) { this.state = 'suppress'; this.burstLeft = this.burstCount(ctx); this.peekT = PEEK_SECONDS; }
+    else if (this.state === 'suppress' && this.coverPoint && (this.burstLeft <= 0 || this.peekT <= 0)) { this.state = 'cover'; this.pauseT = this.pauseTime(ctx); }
   }
 
   private startFlank(group: Enemy[]): void {

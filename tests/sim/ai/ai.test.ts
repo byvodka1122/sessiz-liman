@@ -114,6 +114,20 @@ describe('Enemy', () => {
     expect(flankers).toBe(1);
   });
 
+  it('enemy in cover keeps peeking and firing', async () => {
+    const w = await PhysicsWorld.create(); ground(w);
+    wall(w, { x: 0, y: 0.6, z: 10 }, { x: 1, y: 0.6, z: 0.4 }, 'wood'); // 1.2 m: çömelen göremez, ayakta gören görür
+    const player = new PlayerController(w, { x: 0, y: 0, z: 0 });
+    const e = new Enemy('rifleman', w, { x: 0, y: 0, z: 11.2 }, []);
+    e.alertTo(0, player.position());
+    e.grenades = 0; // yalnızca siperden bakma davranışını ölç
+    let shots = 0;
+    run([e], () => ({ world: w, time: 0, players: [target(player)], noises: [], coverPoints: [{ x: 0, y: 0, z: 11 }], allies: [], rng: mulberry32(6) }), 4, (_t, outs) => {
+      shots += outs[0].shots.length;
+    });
+    expect(shots).toBeGreaterThanOrEqual(3);
+  });
+
   it('camper gets a grenade after 4 s', async () => {
     const w = await PhysicsWorld.create(); ground(w);
     spawnProp(w, 'concreteBarrier', { x: 0, y: 0.45, z: 2 }, 0); // oyuncu bunun arkasında saklanıyor

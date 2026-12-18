@@ -12,6 +12,8 @@ const SLIDE_DECEL = 5; // m/s²
 const STAMINA_RUN = 12, STAMINA_TACTICAL = 25, STAMINA_REGEN = 20, STAMINA_RECOVER = 30;
 const RADIUS = 0.3, HALF = 0.6, CENTER = HALF + RADIUS; // ayak → merkez 0.9 m
 const VAULT_TIME = 0.45;
+/** çömelince gövde 1.2 m'ye iner (siper gerçekten korur) */
+const LOW_HALF = 0.3;
 
 export type Stance = 'stand' | 'crouch' | 'slide' | 'vault';
 
@@ -62,6 +64,7 @@ export class PlayerController {
     this.s = structuredClone(st);
     this.stamina = st.stamina;
     this.stance = st.stance;
+    this.syncHitbox();
     this.place();
   }
 
@@ -167,6 +170,18 @@ export class PlayerController {
     this.s.prevButtons = f.buttons;
     this.stamina = this.s.stamina;
     this.stance = this.s.stance;
+    this.syncHitbox();
+  }
+
+  private lowHitbox = false;
+  /** Çömelme/kaymada kapsül alçalır; ayak yeri aynı kalır. */
+  private syncHitbox() {
+    const low = this.s.stance === 'crouch' || this.s.stance === 'slide';
+    if (low === this.lowHitbox) return;
+    this.lowHitbox = low;
+    const col = this.world.collider(this.id);
+    col.setHalfHeight(low ? LOW_HALF : HALF);
+    col.setTranslationWrtParent({ x: 0, y: low ? LOW_HALF - HALF : 0, z: 0 });
   }
 
   private tryVault(dx: number, dz: number): boolean {

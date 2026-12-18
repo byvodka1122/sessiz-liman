@@ -12,6 +12,10 @@ export const Btn = {
   Weapon2: 512,
 } as const;
 
+/** namlu yüksekliği (ayaktan), ayakta / çömelik */
+export const MUZZLE_STAND = 1.4;
+export const MUZZLE_CROUCH = 1.0;
+
 export interface InputFrame {
   seq: number;
   /** hareket yönü, dünya ekseninde, uzunluğu ≤ 1 */
@@ -20,10 +24,12 @@ export interface InputFrame {
   /** nişan yönü (dünya XZ, karakterden imlece) */
   aimX: number;
   aimZ: number;
+  /** nişan noktasının dünya yüksekliği (imleç bir nesnedeyse onun yüksekliği, zemindeyse namlu hizası) */
+  aimY: number;
   buttons: number;
   /** çift Shift ile açılan taktik koşu (istemci tarafında algılanır) */
   tacticalSprint: boolean;
 }
 
-export const emptyInput = (seq = 0): InputFrame => ({ seq, moveX: 0, moveZ: 0, aimX: 0, aimZ: 1, buttons: 0, tacticalSprint: false });
+export const emptyInput = (seq = 0): InputFrame => ({ seq, moveX: 0, moveZ: 0, aimX: 0, aimZ: 1, aimY: MUZZLE_STAND, buttons: 0, tacticalSprint: false });
 export const pressed = (f: InputFrame, b: number) => (f.buttons & b) !== 0;

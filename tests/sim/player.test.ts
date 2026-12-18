@@ -4,7 +4,7 @@ import { Btn, type InputFrame } from '../../src/sim/input';
 import { DT } from '../../src/config';
 
 let seq = 0;
-const frame = (o: Partial<InputFrame> = {}): InputFrame => ({ seq: ++seq, moveX: 0, moveZ: 0, aimX: 0, aimZ: 1, buttons: 0, tacticalSprint: false, ...o });
+const frame = (o: Partial<InputFrame> = {}): InputFrame => ({ seq: ++seq, moveX: 0, moveZ: 0, aimX: 0, aimZ: 1, aimY: 1.4, buttons: 0, tacticalSprint: false, ...o });
 
 async function setup() {
   const world = await PhysicsWorld.create();
@@ -92,5 +92,21 @@ describe('PlayerController', () => {
     const b = p.position();
     expect(b.x).toBeCloseTo(a.x, 4);
     expect(b.z).toBeCloseTo(a.z, 4);
+  });
+});
+
+describe('crouch hitbox', () => {
+  it('crouching lowers the hitbox so a 1.5 m high bullet passes over', async () => {
+    const world = await PhysicsWorld.create();
+    world.add({ shape: { kind: 'box', half: { x: 20, y: 0.5, z: 20 } }, position: { x: 0, y: -0.5, z: 0 }, material: 'concrete', dynamic: false });
+    const p = new PlayerController(world, { x: 0, y: 0, z: 0 });
+    const ray = () => { world.step(); return world.castRay({ x: -5, y: 1.5, z: 0 }, { x: 1, y: 0, z: 0 }, 10)?.id; };
+    p.apply(frame(), DT);
+    expect(ray()).toBe(p.id);
+    p.apply(frame({ buttons: Btn.Crouch }), DT);
+    expect(ray()).toBeUndefined();
+    expect(world.castRay({ x: -5, y: 0.9, z: 0 }, { x: 1, y: 0, z: 0 }, 10)?.id).toBe(p.id);
+    p.apply(frame(), DT);
+    expect(ray()).toBe(p.id);
   });
 });
