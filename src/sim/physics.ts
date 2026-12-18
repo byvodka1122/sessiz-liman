@@ -25,6 +25,8 @@ export interface BodyDef {
   ccd?: boolean;
   /** kinematik (karakter) gövde */
   kinematic?: boolean;
+  /** içi boş nesnelerin (varil, konteyner) duvar kalınlığı, m */
+  hollow?: number;
 }
 
 export interface RayHit { id: EntityId; point: Vec3; normal: Vec3; dist: number }
