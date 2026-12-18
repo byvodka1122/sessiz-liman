@@ -12,7 +12,7 @@ import { spawnRagdoll } from './ragdoll';
 import { Enemy, type AiContext, type AiTarget, type EnemyKind, type EnemyState } from './ai/enemy';
 import { Mission, type MissionHost } from './mission';
 import type { Bone, GameEvent } from './events';
-import { PROP_HEALTH, spawnProp } from '../level/props';
+import { PROP_HEALTH, PROP_PIECES, spawnProp } from '../level/props';
 import type { LevelDef, MissionStep } from '../level/leveldef';
 
 // ── ağ üzerinden giden durum ─────────────────────────────────────────────
@@ -80,6 +80,17 @@ const norm = (a: Vec3): Vec3 => { const l = Math.hypot(a.x, a.y, a.z) || 1; retu
 const flat = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z);
 const yawQ = (yaw: number): Quat => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
 
+/** Bölümün hareketsiz yapıları (zemin, duvar, raf). Katılan da kendi dünyasını bununla kurar. */
+export function buildLevelStatics(world: PhysicsWorld, level: LevelDef): void {
+  for (const s of level.statics) {
+    world.add({ shape: { kind: 'box', half: s.half }, position: s.at, rotation: yawQ(s.yaw ?? 0), material: s.material, dynamic: false, tag: s.tag });
+  }
+}
+export const STATIC_TAGS = new Set(['ground', 'pier', 'wall', 'seawall', 'rail', 'shelf']);
+
+/** Katılanın atışı için geriye sarılmış düşmanlara isabet (gecikme telafisi). */
+export type LagHit = (slot: 0 | 1, s: Shot) => { id: EntityId; point: Vec3; dist: number } | null;
+
 /** Odayı kuranın tarayıcısında çalışan yetkili simülasyon. */
 export class GameSim implements MissionHost {
   readonly world: PhysicsWorld;
@@ -99,6 +110,8 @@ export class GameSim implements MissionHost {
   private timeS = 0;
   private shotsFired = 0;
   private shotsHit = 0;
+  /** HostSession bağlar; null ise katılanın atışları da şimdiki konumlara göre çözülür. */
+  lagHit: LagHit | null = null;
 
   private constructor(readonly level: LevelDef, world: PhysicsWorld, seed: number) {
     this.world = world;
@@ -119,13 +132,11 @@ export class GameSim implements MissionHost {
 
   private build(seed: number) {
     const w = this.world;
-    for (const s of this.level.statics) {
-      w.add({ shape: { kind: 'box', half: s.half }, position: s.at, rotation: yawQ(s.yaw ?? 0), material: s.material, dynamic: false, tag: s.tag });
-    }
+    buildLevelStatics(w, this.level);
     for (const pr of this.level.props) {
       const id = spawnProp(w, pr.kind, pr.at, pr.yaw, { full: pr.full });
-      const hp = PROP_HEALTH[pr.kind];
-      if (Number.isFinite(hp)) this.destruction.register(id, pr.kind, hp, (seed ^ Math.imul(id, 2654435761)) >>> 0);
+      // kırılabilen her nesne (kırmızı varilin canı sonsuz ama fitili var)
+      if (PROP_PIECES[pr.kind] > 0) this.destruction.register(id, pr.kind, PROP_HEALTH[pr.kind], (seed ^ Math.imul(id, 2654435761)) >>> 0);
     }
     const d = this.level.door;
     this.doorId = w.add({ shape: { kind: 'box', half: d.half }, position: d.at, rotation: yawQ(d.yaw), material: 'metal', dynamic: false, tag: 'door', hollow: 0.004 });
@@ -168,7 +179,7 @@ export class GameSim implements MissionHost {
   // ── ana adım ───────────────────────────────────────────────────────────
   tick(): void {
     const active = this.players.filter((p): p is SimPlayer => !!p);
-    const shots: Shot[] = [];
+    const shots: { s: Shot; slot?: 0 | 1 }[] = [];
 
     for (const p of active) this.tickPlayer(p, active, shots);
 
@@ -180,12 +191,12 @@ export class GameSim implements MissionHost {
     for (const e of this.enemies) {
       if (!e.alive) continue;
       const out = e.tick(DT, ctx);
-      shots.push(...out.shots);
+      for (const s of out.shots) shots.push({ s });
       for (const ev of out.events) this.emit(ev);
       if (out.grenade) this.throwGrenade(out.grenade.from, out.grenade.dir, out.grenade.hold);
     }
 
-    for (const s of shots) this.resolveShot(s);
+    for (const { s, slot } of shots) this.resolveShot(s, slot);
     this.tickGrenades();
     this.destruction.tick(DT);
     this.world.step();
@@ -195,7 +206,7 @@ export class GameSim implements MissionHost {
     if (this.mission.step !== 'done') this.timeS += DT;
   }
 
-  private tickPlayer(p: SimPlayer, all: SimPlayer[], shots: Shot[]) {
+  private tickPlayer(p: SimPlayer, all: SimPlayer[], shots: { s: Shot; slot?: 0 | 1 }[]) {
     const f = p.input;
     const alive = p.health.state === 'alive';
     const before = p.health.state;
@@ -215,7 +226,7 @@ export class GameSim implements MissionHost {
       const reach = Math.max(0.5, hl - 0.35);
       const aim = norm({ x: fx * reach, y: f.aimY - origin.y, z: fz * reach });
       const upd = p.weapon.update(f, DT, { origin, aim, aiming: pressed(f, Btn.Aim), moving: c.speed() > 0.5, canFire: c.canFire(), rng: this.rng, shooter: c.id });
-      for (const s of upd.shots) { shots.push(s); this.shotsFired++; }
+      for (const s of upd.shots) { shots.push({ s, slot: p.slot }); this.shotsFired++; }
       if (upd.shots.length) this.emit({ t: 'shot', shooter: c.id, origin, dir: upd.shots[0].dir, suppressed: p.weapon.spec.suppressed, weapon: p.weapon.kind });
       if (upd.magDropped) this.emit({ t: 'magDrop', shooter: c.id, at: pos });
       if (upd.grenade) this.throwGrenade(origin, { x: fx, y: 0, z: fz }, upd.grenade.hold);
@@ -234,10 +245,25 @@ export class GameSim implements MissionHost {
   }
 
   // ── atış ve hasar ──────────────────────────────────────────────────────
-  private resolveShot(s: Shot) {
-    const hits = traceShot(this.world, s, this.rng);
+  private resolveShot(s: Shot, slot?: 0 | 1) {
+    const lag = slot !== undefined && this.lagHit ? this.lagHit : null;
+    const living = lag ? this.enemies.filter((e) => e.alive).map((e) => e.id) : [];
+    const hits = traceShot(this.world, s, this.rng, living);
     const shooter = this.actors.get(s.shooter);
     let hitEnemy = false;
+    if (lag) {
+      // düşmanlar katılanın gördüğü (geriye sarılmış) konumlara göre; önce duran engele kadar
+      const stop = hits.find((h) => h.result !== 'penetrate');
+      const stopDist = stop ? Math.hypot(stop.point.x - s.origin.x, stop.point.y - s.origin.y, stop.point.z - s.origin.z) : Infinity;
+      const lh = lag(slot!, s);
+      const a = lh ? this.actors.get(lh.id) : undefined;
+      if (lh && a?.kind === 'enemy' && a.e.alive && lh.dist < stopDist) {
+        hitEnemy = true;
+        const dir = norm(s.dir);
+        this.emit({ t: 'hit', hit: { id: lh.id, point: lh.point, normal: { x: -dir.x, y: -dir.y, z: -dir.z }, material: 'flesh', result: 'penetrate', damage: s.damage, speedAfter: s.speed, dir } });
+        this.damageActor(lh.id, s.damage, lh.point, dir, 'bullet', shooter ?? null, s);
+      }
+    }
     for (const h of hits) {
       this.emit({ t: 'hit', hit: h });
       if (this.destruction.isRegistered(h.id)) { this.destruction.damage(h.id, h.damage, h.point, h.dir, 'bullet'); continue; }
@@ -370,7 +396,7 @@ export class GameSim implements MissionHost {
     for (const id of w.ids()) {
       const def = w.def(id);
       if (def.tag === 'player') continue; // oyuncu ve düşman kapsülleri kendi durumlarıyla gider
-      const isNew = w.createdTick(id) > this.lastSnapTick;
+      const isNew = w.createdTick(id) >= this.lastSnapTick;
       if (!full && !isNew && (!w.isDynamic(id) || w.isSleeping(id))) continue;
       const t = w.transform(id);
       const b: SnapshotBody = { id, p: t.p, q: t.q };
@@ -395,6 +421,23 @@ export class GameSim implements MissionHost {
       mission: { step: this.mission.step, checkpoint: this.mission.checkpoint, objective: this.mission.objective, doorProgress: this.mission.doorProgress, timeS: this.timeS },
       ackSeq: [this.players[0]?.ackSeq ?? 0, this.players[1]?.ackSeq ?? 0],
     };
+  }
+
+  /** Geliştirme/test: düşmanı hemen öldürür (bez bebekle). */
+  debugKill(e: Enemy): void {
+    if (e.alive) e.health.damage(1e6);
+    if (this.actors.has(e.id)) this.killEnemy(e, { ...e.controller.position(), y: e.controller.position().y + 1.2 }, { x: 0, y: 0, z: 1 }, 80);
+  }
+
+  /** Geliştirme/test: verilen türdeki ilk sağlam nesneyi kırar (kırmızı varil: fitili ateşler). */
+  debugBreakFirst(kind: string): EntityId | null {
+    for (const id of this.world.ids()) {
+      if (this.destruction.kindOf(id) !== kind) continue;
+      const at = this.world.transform(id).p;
+      this.destruction.damage(id, 1e6, at, { x: 0, y: 0, z: 1 }, 'bullet');
+      return id;
+    }
+    return null;
   }
 
   /** Performans denemesi: sahanın ortasına üst üste sandıklar. */

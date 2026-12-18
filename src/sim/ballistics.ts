@@ -17,10 +17,10 @@ const norm = (a: Vec3): Vec3 => { const l = Math.hypot(a.x, a.y, a.z) || 1; retu
  * Mermiyi dünyada izler: malzemeye göre deler, seker ya da durur.
  * Her isabette gövdeye itme uygular. İsabetleri sırayla döndürür.
  */
-export function traceShot(world: PhysicsWorld, shot: Shot, rng: () => number): ShotHit[] {
+export function traceShot(world: PhysicsWorld, shot: Shot, rng: () => number, extraExclude: EntityId[] = []): ShotHit[] {
   const hits: ShotHit[] = [];
   let origin = shot.origin, dir = norm(shot.dir), speed = shot.speed, range = MAX_RANGE, ricochets = 0;
-  const exclude: EntityId[] = shot.shooter >= 0 ? [shot.shooter] : [];
+  const exclude: EntityId[] = shot.shooter >= 0 ? [shot.shooter, ...extraExclude] : [...extraExclude];
 
   for (let guard = 0; guard < 16 && range > 0; guard++) {
     const h = world.castRay(origin, dir, range, exclude);
@@ -46,7 +46,7 @@ export function traceShot(world: PhysicsWorld, shot: Shot, rng: () => number): S
       speed *= 0.7;
       dir = out;
       origin = add(h.point, h.normal, 0.002);
-      exclude.length = shot.shooter >= 0 ? 1 : 0; // sekince aynı gövdeye yeniden çarpabilir
+      exclude.length = (shot.shooter >= 0 ? 1 : 0) + extraExclude.length; // sekince aynı gövdeye yeniden çarpabilir
       continue;
     }
 

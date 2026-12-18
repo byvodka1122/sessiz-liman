@@ -69,6 +69,22 @@ describe('GameSim', () => {
     expect(sim.snapshot(true).enemies[0].state).toBe('dead');
   });
 
+  it('a red barrel hit by a bullet leaks, burns and explodes', async () => {
+    const level: LevelDef = { ...RANGE, props: [{ kind: 'barrelRed', at: { x: 0, y: 0.44, z: 6 }, yaw: 0 }], enemies: [] };
+    const sim = await GameSim.create(level, 12);
+    sim.addPlayer(0);
+    const seen: string[] = [];
+    for (let i = 0; i < 300; i++) {
+      sim.input(0, frame({ aimX: 0, aimY: 0.5, aimZ: 6, buttons: i < 3 ? Btn.Fire | Btn.Aim : Btn.Aim }));
+      sim.tick();
+      for (const e of sim.drainEvents()) seen.push(e.t);
+    }
+    expect(seen).toContain('leak');
+    expect(seen).toContain('ignite');
+    expect(seen).toContain('explode');
+    expect(seen.indexOf('explode')).toBeGreaterThan(seen.indexOf('ignite'));
+  });
+
   it('tick of 300 bodies + 25 enemies < 8 ms average in Node', async () => {
     const sim = await GameSim.create(ISKELE, 3);
     sim.addPlayer(0); sim.addPlayer(1);
